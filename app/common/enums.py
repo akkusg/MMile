@@ -131,10 +131,44 @@ class LaneType(str, Enum):
 
 
 class LoadUnitType(str, Enum):
-    PALLET = "PALLET"
-    CAGE   = "CAGE"
-    BAG    = "BAG"
-    LOOSE  = "LOOSE"
+    BAG            = "BAG"
+    CAGE           = "CAGE"
+    PALLET         = "PALLET"
+    ROLL_CONTAINER = "ROLL_CONTAINER"
+    BULK           = "BULK"
+
+
+class LoadUnitStatus(str, Enum):
+    CREATED                   = "CREATED"
+    ALLOCATED_TO_TRIP         = "ALLOCATED_TO_TRIP"
+    LOADED                    = "LOADED"
+    IN_TRANSIT                = "IN_TRANSIT"
+    ARRIVED_AT_FACILITY       = "ARRIVED_AT_FACILITY"
+    UNLOADED                  = "UNLOADED"
+    RELEASED_TO_NEXT_PROCESS  = "RELEASED_TO_NEXT_PROCESS"
+    MISSING                   = "MISSING"
+    DAMAGED                   = "DAMAGED"
+    EXCEPTION_HOLD            = "EXCEPTION_HOLD"
+
+
+class LoadUnitHandlingMode(str, Enum):
+    LOOSE        = "LOOSE"
+    GROUPED      = "GROUPED"
+    NESTED_GROUP = "NESTED_GROUP"
+
+
+class GroupLabelStatus(str, Enum):
+    NOT_REQUIRED = "NOT_REQUIRED"
+    NOT_PRINTED  = "NOT_PRINTED"
+    PRINTED      = "PRINTED"
+    ATTACHED     = "ATTACHED"
+    DAMAGED      = "DAMAGED"
+    REPLACED     = "REPLACED"
+
+
+class LoadUnitItemType(str, Enum):
+    SHIPMENT  = "SHIPMENT"
+    LOAD_UNIT = "LOAD_UNIT"
 
 
 class TripPositionSourceType(str, Enum):
@@ -157,3 +191,87 @@ class ReconciliationDiscrepancyType(str, Enum):
     DAMAGE_OBSERVED       = "DAMAGE_OBSERVED"
     SEAL_ISSUE            = "SEAL_ISSUE"
     OTHER                 = "OTHER"
+
+
+class GateType(str, Enum):
+    INBOUND  = "INBOUND"
+    OUTBOUND = "OUTBOUND"
+    MIXED    = "MIXED"
+
+
+class GateStatus(str, Enum):
+    AVAILABLE   = "AVAILABLE"
+    OCCUPIED    = "OCCUPIED"
+    BLOCKED     = "BLOCKED"
+    MAINTENANCE = "MAINTENANCE"
+
+
+class GateAssignmentType(str, Enum):
+    INBOUND  = "INBOUND"
+    OUTBOUND = "OUTBOUND"
+
+
+class GateAssignmentStatus(str, Enum):
+    PLANNED   = "PLANNED"
+    ACTIVE    = "ACTIVE"
+    COMPLETED = "COMPLETED"
+    CANCELLED = "CANCELLED"
+
+
+class SortPlanStatus(str, Enum):
+    DRAFT     = "DRAFT"
+    PLANNED   = "PLANNED"
+    ACTIVE    = "ACTIVE"
+    COMPLETED = "COMPLETED"
+    CANCELLED = "CANCELLED"
+
+
+class ChuteStatus(str, Enum):
+    AVAILABLE   = "AVAILABLE"
+    OCCUPIED    = "OCCUPIED"
+    BLOCKED     = "BLOCKED"
+    MAINTENANCE = "MAINTENANCE"
+
+
+class ChuteAssignmentDestinationType(str, Enum):
+    FACILITY      = "FACILITY"
+    LANE          = "LANE"
+    DISPATCH_WAVE = "DISPATCH_WAVE"
+    TRIP          = "TRIP"
+    OVERFLOW      = "OVERFLOW"
+    MANUAL_BIN    = "MANUAL_BIN"
+
+
+class ChuteAssignmentStatus(str, Enum):
+    PLANNED   = "PLANNED"
+    ACTIVE    = "ACTIVE"
+    COMPLETED = "COMPLETED"
+    CANCELLED = "CANCELLED"
+
+
+class SorterScanningMode(str, Enum):
+    BARCODE_ONLY             = "BARCODE_ONLY"
+    QR_ONLY                  = "QR_ONLY"
+    BARCODE_AND_QR           = "BARCODE_AND_QR"
+    MANUAL_SCAN_CONFIRMATION = "MANUAL_SCAN_CONFIRMATION"
+    MIXED                    = "MIXED"
+
+
+class TripReadinessStatus(str, Enum):
+    NOT_READY          = "NOT_READY"
+    PARTIALLY_READY    = "PARTIALLY_READY"
+    READY_FOR_DISPATCH = "READY_FOR_DISPATCH"
+    BLOCKED            = "BLOCKED"
+
+
+class ManifestClosureStatus(str, Enum):
+    NOT_STARTED = "NOT_STARTED"
+    IN_PROGRESS = "IN_PROGRESS"
+    CLOSED      = "CLOSED"
+
+
+class LoadCompletenessStatus(str, Enum):
+    NOT_STARTED = "NOT_STARTED"
+    PARTIAL     = "PARTIAL"
+    COMPLETE    = "COMPLETE"
+    DISCREPANCY = "DISCREPANCY"

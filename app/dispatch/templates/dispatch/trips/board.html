@@ -57,6 +57,12 @@
   <div class="col-md-1">
     <div class="card border-0 shadow-sm h-100"><div class="card-body"><div class="text-muted small">Attention</div><div class="fs-4 fw-bold text-warning">{{ summary.attention_required }}</div></div></div>
   </div>
+  <div class="col-md-1">
+    <div class="card border-0 shadow-sm h-100"><div class="card-body"><div class="text-muted small">Ready</div><div class="fs-4 fw-bold text-success">{{ summary.ready_for_dispatch }}</div></div></div>
+  </div>
+  <div class="col-md-2">
+    <div class="card border-0 shadow-sm h-100"><div class="card-body"><div class="text-muted small">Blocked Readiness</div><div class="fs-4 fw-bold text-danger">{{ summary.blocked_readiness }}</div></div></div>
+  </div>
 </div>
 
 <div class="alert alert-light border small py-2 mb-3">
@@ -154,6 +160,7 @@
           <th>Carrier</th>
           <th>Driver</th>
           <th>Trip Plan</th>
+          <th>Outbound Readiness</th>
           <th>Attention</th>
           <th class="text-end">Actions</th>
         </tr>
@@ -163,7 +170,9 @@
           {% set status_attention = trip.status in ('EXCEPTION', 'CANCELLED') %}
           {% set live_attention_flag = trip.liveExecutionStatus in live_attention %}
           {% set missing_assignment = trip._missingAssignment %}
-          <tr class="{% if status_attention %}table-danger{% elif live_attention_flag or missing_assignment %}table-warning{% endif %}">
+          {% set readiness = trip._executionCheck if trip._executionCheck else {} %}
+          {% set readiness_status = readiness.readinessStatus if readiness else 'NOT_READY' %}
+          <tr class="{% if status_attention %}table-danger{% elif live_attention_flag or missing_assignment or (trip.status == 'READY_TO_DISPATCH' and readiness_status != 'READY_FOR_DISPATCH') %}table-warning{% endif %}">
             <td class="font-monospace fw-semibold">{{ trip.tripCode }}</td>
             <td>{% if trip._originFacility %}<span class="font-monospace">{{ trip._originFacility.facilityCode }}</span>{% else %}—{% endif %}</td>
             <td>{% if trip._destinationFacility %}<span class="font-monospace">{{ trip._destinationFacility.facilityCode }}</span>{% else %}—{% endif %}</td>
@@ -193,10 +202,26 @@
               {% endif %}
             </td>
             <td>
+              {% if readiness_status == 'READY_FOR_DISPATCH' %}
+                <span class="badge bg-success">READY_FOR_DISPATCH</span>
+              {% elif readiness_status == 'BLOCKED' %}
+                <span class="badge bg-danger">BLOCKED</span>
+              {% elif readiness_status == 'PARTIALLY_READY' %}
+                <span class="badge bg-warning text-dark">PARTIALLY_READY</span>
+              {% else %}
+                <span class="badge bg-secondary">NOT_READY</span>
+              {% endif %}
+              {% if trip._readinessReasons %}
+                <div class="small text-muted mt-1">{{ trip._readinessReasons[0] }}</div>
+              {% endif %}
+            </td>
+            <td>
               {% if status_attention %}
                 <span class="badge bg-danger">Critical</span>
               {% elif live_attention_flag %}
                 <span class="badge bg-warning text-dark">At Risk</span>
+              {% elif trip.status == 'READY_TO_DISPATCH' and readiness_status != 'READY_FOR_DISPATCH' %}
+                <span class="badge bg-warning text-dark">Ready To Dispatch but Not Ready</span>
               {% elif missing_assignment %}
                 <span class="badge bg-warning-subtle text-warning-emphasis">Missing Assignment</span>
               {% else %}

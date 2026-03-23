@@ -46,6 +46,7 @@
           <th scope="col">Code</th>
           <th scope="col">Name</th>
           <th scope="col">Type</th>
+          <th scope="col">Sorter</th>
           <th scope="col">City</th>
           <th scope="col">Country</th>
           <th scope="col">Status</th>
@@ -66,6 +67,13 @@
             <span class="badge bg-{{ type_color.get(f.facilityType, 'secondary') }}">
               {{ f.facilityType | replace('_', ' ') }}
             </span>
+          </td>
+          <td>
+            {% if f.hasAutomatedSorter %}
+              <span class="badge bg-info-subtle text-info border border-info-subtle">Automated</span>
+            {% else %}
+              <span class="badge bg-light text-secondary border">No sorter</span>
+            {% endif %}
           </td>
           <td>{{ f.city }}</td>
           <td>{{ f.countryCode }}</td>

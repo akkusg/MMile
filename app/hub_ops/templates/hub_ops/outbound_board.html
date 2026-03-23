@@ -1,0 +1,162 @@
+{% extends "base.html" %}
+{% block title %}Outbound Board{% endblock %}
+{% block content %}
+<div class="page-header d-flex justify-content-between align-items-center">
+  <div>
+    <h1 class="h4 mb-0"><i class="bi bi-box-arrow-up-right me-2 text-primary"></i>Outbound Board</h1>
+    <div class="small text-muted mt-1">Operational outbound preparation and departure view with gate assignment visibility.</div>
+  </div>
+  <a class="btn btn-outline-primary" href="{{ url_for('hub_ops.gate_list') }}">Manage Gates</a>
+</div>
+
+<div class="row g-3 mb-3">
+  <div class="col-md-2"><div class="card border-0 shadow-sm h-100"><div class="card-body"><div class="text-muted small">Total Outbound Trips</div><div class="fs-4 fw-bold">{{ summary.total_outbound_trips }}</div></div></div></div>
+  <div class="col-md-2"><div class="card border-0 shadow-sm h-100"><div class="card-body"><div class="text-muted small">Ready To Dispatch</div><div class="fs-4 fw-bold text-warning">{{ summary.ready_to_dispatch }}</div></div></div></div>
+  <div class="col-md-2"><div class="card border-0 shadow-sm h-100"><div class="card-body"><div class="text-muted small">Ready For Dispatch</div><div class="fs-4 fw-bold text-success">{{ summary.ready_for_dispatch }}</div></div></div></div>
+  <div class="col-md-2"><div class="card border-0 shadow-sm h-100"><div class="card-body"><div class="text-muted small">Blocked Readiness</div><div class="fs-4 fw-bold text-danger">{{ summary.blocked_readiness }}</div></div></div></div>
+  <div class="col-md-2"><div class="card border-0 shadow-sm h-100"><div class="card-body"><div class="text-muted small">Manifest Not Closed</div><div class="fs-4 fw-bold text-danger">{{ summary.manifest_not_closed }}</div></div></div></div>
+  <div class="col-md-2"><div class="card border-0 shadow-sm h-100"><div class="card-body"><div class="text-muted small">Incomplete Load</div><div class="fs-4 fw-bold text-danger">{{ summary.incomplete_load }}</div></div></div></div>
+</div>
+
+<div class="card border-0 shadow-sm mb-4">
+  <div class="card-header bg-white fw-semibold py-2"><i class="bi bi-funnel me-2 text-primary"></i>Filters & Sorting</div>
+  <div class="card-body">
+    <form method="GET" action="{{ url_for('hub_ops.outbound_board') }}">
+      <div class="row g-3 align-items-end">
+        <div class="col-md-2">
+          <label for="originFacilityId" class="form-label small">Origin</label>
+          <select id="originFacilityId" name="originFacilityId" class="form-select form-select-sm">
+            <option value="">All origins</option>
+            {% for facility in origin_options %}
+            <option value="{{ facility._id }}" {% if filters.originFacilityId == facility._id | string %}selected{% endif %}>{{ facility.facilityCode }} — {{ facility.name }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="col-md-2">
+          <label for="destinationFacilityId" class="form-label small">Destination</label>
+          <select id="destinationFacilityId" name="destinationFacilityId" class="form-select form-select-sm">
+            <option value="">All destinations</option>
+            {% for facility in destination_options %}
+            <option value="{{ facility._id }}" {% if filters.destinationFacilityId == facility._id | string %}selected{% endif %}>{{ facility.facilityCode }} — {{ facility.name }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="col-md-2">
+          <label for="status" class="form-label small">Status</label>
+          <select id="status" name="status" class="form-select form-select-sm">
+            <option value="">All</option>
+            {% for value in trip_statuses %}
+            <option value="{{ value }}" {% if filters.status == value %}selected{% endif %}>{{ value | replace('_', ' ') | title }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="col-md-2">
+          <label for="liveExecutionStatus" class="form-label small">Live Status</label>
+          <select id="liveExecutionStatus" name="liveExecutionStatus" class="form-select form-select-sm">
+            <option value="">All</option>
+            {% for value in live_statuses %}
+            <option value="{{ value }}" {% if filters.liveExecutionStatus == value %}selected{% endif %}>{{ value | replace('_', ' ') | title }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="col-md-1">
+          <label for="gateAssigned" class="form-label small">Gate</label>
+          <select id="gateAssigned" name="gateAssigned" class="form-select form-select-sm">
+            <option value="">All</option>
+            <option value="assigned" {% if filters.gateAssigned == 'assigned' %}selected{% endif %}>Assigned</option>
+            <option value="unassigned" {% if filters.gateAssigned == 'unassigned' %}selected{% endif %}>Unassigned</option>
+          </select>
+        </div>
+        <div class="col-md-2">
+          <label for="sortBy" class="form-label small">Sort By</label>
+          <select id="sortBy" name="sortBy" class="form-select form-select-sm">
+            <option value="plannedDepartureAt" {% if sort_by == 'plannedDepartureAt' %}selected{% endif %}>Planned Departure</option>
+            <option value="status" {% if sort_by == 'status' %}selected{% endif %}>Status</option>
+            <option value="createdAt" {% if sort_by == 'createdAt' %}selected{% endif %}>Created</option>
+          </select>
+        </div>
+        <div class="col-md-1">
+          <label for="sortDir" class="form-label small">Dir</label>
+          <select id="sortDir" name="sortDir" class="form-select form-select-sm">
+            <option value="asc" {% if sort_dir == 'asc' %}selected{% endif %}>Asc</option>
+            <option value="desc" {% if sort_dir == 'desc' %}selected{% endif %}>Desc</option>
+          </select>
+        </div>
+      </div>
+      <div class="mt-3 d-flex gap-2">
+        <button class="btn btn-sm btn-primary" type="submit">Apply</button>
+        <a class="btn btn-sm btn-outline-secondary" href="{{ url_for('hub_ops.outbound_board') }}">Reset</a>
+      </div>
+    </form>
+  </div>
+</div>
+
+<div class="card border-0 shadow-sm">
+  <div class="table-responsive">
+    <table class="table table-sm align-middle mb-0">
+      <thead class="table-light">
+        <tr>
+          <th>Trip Code</th>
+          <th>Origin</th>
+          <th>Destination</th>
+          <th>Planned Departure</th>
+          <th>Status</th>
+          <th>Live</th>
+          <th>Vehicle</th>
+          <th>Carrier</th>
+          <th>Driver</th>
+          <th>Readiness</th>
+          <th>Outbound Gate Assignment</th>
+          <th class="text-end">Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for trip in trips %}
+        {% set readiness = trip._executionCheck if trip._executionCheck else {} %}
+        {% set readiness_status = readiness.readinessStatus if readiness else 'NOT_READY' %}
+        {% set reasons = readiness._readinessReasons if readiness and readiness._readinessReasons else [] %}
+        <tr class="{% if trip.status in ['EXCEPTION', 'CANCELLED'] %}table-danger{% elif (trip.status == 'READY_TO_DISPATCH' and readiness_status != 'READY_FOR_DISPATCH') or (not readiness.gateReady if readiness else False) or (not readiness.driverReady if readiness else False) or (not readiness.vehicleReady if readiness else False) or (readiness.manifestClosureStatus != 'CLOSED' if readiness else True) or trip.liveExecutionStatus in at_risk_live_statuses %}table-warning{% endif %}">
+          <td class="font-monospace fw-semibold">{{ trip.tripCode }}</td>
+          <td>{{ trip._originFacility.facilityCode if trip._originFacility else '—' }}</td>
+          <td>{{ trip._destinationFacility.facilityCode if trip._destinationFacility else '—' }}</td>
+          <td>{{ trip.plannedDepartureAt.strftime('%Y-%m-%d %H:%M') if trip.plannedDepartureAt else '—' }}</td>
+          <td><span class="badge text-bg-light">{{ trip.status }}</span></td>
+          <td><span class="badge {% if trip.liveExecutionStatus in at_risk_live_statuses %}text-bg-danger{% else %}text-bg-info{% endif %}">{{ trip.liveExecutionStatus or '—' }}</span></td>
+          <td>{{ trip.assignedVehicleCode or '—' }}</td>
+          <td>{{ trip.carrierName or '—' }}</td>
+          <td>{{ trip.driverName or '—' }}</td>
+          <td>
+            {% if readiness_status == 'READY_FOR_DISPATCH' %}
+              <span class="badge bg-success">READY_FOR_DISPATCH</span>
+            {% elif readiness_status == 'BLOCKED' %}
+              <span class="badge bg-danger">BLOCKED</span>
+            {% elif readiness_status == 'PARTIALLY_READY' %}
+              <span class="badge bg-warning text-dark">PARTIALLY_READY</span>
+            {% else %}
+              <span class="badge bg-secondary">NOT_READY</span>
+            {% endif %}
+            {% if reasons %}
+              <div class="small text-muted mt-1">{{ reasons[0] }}</div>
+            {% endif %}
+          </td>
+          <td>
+            {% if trip._outboundGateAssignment %}
+              <div class="font-monospace">{{ trip._outboundGateAssignment._gate.gateCode if trip._outboundGateAssignment._gate else '—' }}</div>
+              <div class="text-muted small">{{ trip._outboundGateAssignment.status }}</div>
+            {% else %}
+              <span class="text-muted small">No gate assigned</span>
+            {% endif %}
+          </td>
+          <td class="text-end d-flex justify-content-end gap-1">
+            <a class="btn btn-sm btn-outline-secondary" href="{{ url_for('dispatch.trip_detail', trip_id=trip._id) }}">Trip</a>
+            <a class="btn btn-sm btn-outline-primary" href="{{ url_for('hub_ops.gate_assignment_new', tripId=trip._id) if not trip._outboundGateAssignment else url_for('hub_ops.gate_assignment_detail', assignment_id=trip._outboundGateAssignment._id) }}">{{ 'Assign Gate' if not trip._outboundGateAssignment else 'Gate Detail' }}</a>
+          </td>
+        </tr>
+        {% else %}
+        <tr><td colspan="12" class="text-center text-muted py-4">No outbound trips match the current filters.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

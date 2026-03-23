@@ -1,0 +1,62 @@
+{% extends "base.html" %}
+{% block title %}{{ 'Edit Chute' if chute else 'New Chute' }}{% endblock %}
+{% block content %}
+<div class="page-header d-flex justify-content-between align-items-center">
+  <div>
+    <h1 class="h4 mb-0">{{ 'Edit Chute' if chute else 'New Chute' }}</h1>
+    <div class="small text-muted mt-1">Configure chute identity, status, and capacity.</div>
+  </div>
+</div>
+
+<form method="POST" action="{{ action_url }}">
+  <div class="card border-0 shadow-sm mb-4">
+    <div class="card-body">
+      <div class="row g-3">
+        <div class="col-md-3">
+          <label class="form-label" for="chuteCode">Chute Code</label>
+          <input class="form-control font-monospace text-uppercase" id="chuteCode" name="chuteCode" value="{{ form_data.get('chuteCode', '') }}" required>
+        </div>
+        <div class="col-md-3">
+          <label class="form-label" for="facilityId">Facility</label>
+          <select class="form-select" id="facilityId" name="facilityId" required>
+            <option value="">Select facility</option>
+            {% for facility in facilities %}
+            <option value="{{ facility._id }}" {% if form_data.get('facilityId') == facility._id | string %}selected{% endif %}>{{ facility.facilityCode }} - {{ facility.name }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="col-md-2">
+          <label class="form-label" for="sorterZone">Sorter Zone</label>
+          <input class="form-control" id="sorterZone" name="sorterZone" value="{{ form_data.get('sorterZone', '') }}">
+        </div>
+        <div class="col-md-2">
+          <label class="form-label" for="sorterName">Sorter Name</label>
+          <input class="form-control" id="sorterName" name="sorterName" value="{{ form_data.get('sorterName', '') }}">
+        </div>
+        <div class="col-md-2">
+          <label class="form-label" for="status">Status</label>
+          <select class="form-select" id="status" name="status" required>
+            {% for value in statuses %}
+            <option value="{{ value }}" {% if form_data.get('status') == value %}selected{% endif %}>{{ value }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="col-md-3">
+          <label class="form-label" for="maxCapacityPerHour">Max Capacity / Hour</label>
+          <input class="form-control" type="number" min="0" id="maxCapacityPerHour" name="maxCapacityPerHour" value="{{ form_data.get('maxCapacityPerHour', '0') }}">
+        </div>
+        <div class="col-md-3">
+          <div class="form-check mt-4">
+            <input class="form-check-input" type="checkbox" id="isActive" name="isActive" {% if form_data.get('isActive', True) %}checked{% endif %}>
+            <label class="form-check-label" for="isActive">Active</label>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="d-flex gap-2">
+    <button class="btn btn-primary" type="submit">{{ 'Save Chute' if chute else 'Create Chute' }}</button>
+    <a class="btn btn-outline-secondary" href="{{ url_for('hub_ops.chute_list') }}">Cancel</a>
+  </div>
+</form>
+{% endblock %}

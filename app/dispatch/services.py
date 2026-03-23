@@ -1,11 +1,22 @@
 """Service layer for Dispatch Trip operations."""
 
+from datetime import datetime
+
 from bson import ObjectId
 from bson.errors import InvalidId
+from pymongo.errors import DuplicateKeyError
 
 from app.extensions import get_db
 from app.common.audit import log_audit
-from app.common.enums import TripState, LiveExecutionStatus
+from app.common.enums import (
+	GroupLabelStatus,
+	LoadUnitHandlingMode,
+	LoadUnitItemType,
+	LoadUnitStatus,
+	LoadUnitType,
+	LiveExecutionStatus,
+	TripState,
+)
 from app.common.utils import utcnow
 from app.common.validators import ValidationError, require_fields
 from app.planning import trip_plan_services as tp_svc
@@ -333,6 +344,338 @@ def get_trip_transition_history(trip_id: str, limit: int = 30) -> list[dict]:
 	)
 
 
+def list_load_units(
+	load_unit_type: str | None = None,
+	current_status: str | None = None,
+	handling_mode: str | None = None,
+	origin_facility_id: str | None = None,
+	destination_facility_id: str | None = None,
+	assignment_filter: str | None = None,
+	sort_by: str = "createdAt",
+	sort_dir: str = "desc",
+) -> list:
+	db = get_db()
+	_ensure_trip_indexes(db)
+	query = {}
+
+	if load_unit_type:
+		query["loadUnitType"] = load_unit_type
+	if current_status:
+		query["currentStatus"] = current_status
+	if handling_mode:
+		query["handlingMode"] = handling_mode
+	if origin_facility_id:
+		try:
+			query["originFacilityId"] = ObjectId(origin_facility_id)
+		except (InvalidId, TypeError):
+			return []
+	if destination_facility_id:
+		try:
+			query["destinationFacilityId"] = ObjectId(destination_facility_id)
+		except (InvalidId, TypeError):
+			return []
+	if assignment_filter == "ASSIGNED":
+		query["tripId"] = {"$ne": None}
+	elif assignment_filter == "UNASSIGNED":
+		query["tripId"] = None
+
+	sort_whitelist = {
+		"createdAt": "createdAt",
+		"loadUnitCode": "loadUnitCode",
+		"currentStatus": "currentStatus",
+		"handlingMode": "handlingMode",
+	}
+	sort_field = sort_whitelist.get(sort_by, "createdAt")
+	direction = 1 if str(sort_dir).lower() != "desc" else -1
+
+	load_units = list(db.load_units.find(query).sort(sort_field, direction))
+	_attach_load_unit_refs(load_units)
+	return load_units
+
+
+def get_load_unit(load_unit_id: str) -> dict | None:
+	db = get_db()
+	_ensure_trip_indexes(db)
+	try:
+		load_unit_oid = ObjectId(load_unit_id)
+	except (InvalidId, TypeError):
+		return None
+	load_unit = db.load_units.find_one({"_id": load_unit_oid})
+	if load_unit:
+		_attach_load_unit_refs([load_unit])
+		_attach_load_unit_hierarchy(load_unit)
+		load_unit["_membershipItems"] = list_load_unit_items(load_unit_id)
+	return load_unit
+
+
+def get_load_unit_by_code(load_unit_code: str) -> dict | None:
+	db = get_db()
+	_ensure_trip_indexes(db)
+	return db.load_units.find_one({"loadUnitCode": (load_unit_code or "").strip().upper()})
+
+
+def list_load_units_for_trip(trip_id: str) -> list:
+	trip = get_trip(trip_id)
+	if trip is None:
+		return []
+	db = get_db()
+	_ensure_trip_indexes(db)
+	load_units = list(db.load_units.find({"tripId": trip["_id"]}).sort("loadUnitCode", 1))
+	_attach_load_unit_refs(load_units)
+	return load_units
+
+
+def create_load_unit(data: dict, user_id=None) -> str:
+	validated = _validate_and_normalize_load_unit_data(data)
+	if get_load_unit_by_code(validated["loadUnitCode"]):
+		raise ValidationError(f"Load unit code '{validated['loadUnitCode']}' is already in use.")
+
+	now = utcnow()
+	doc = {
+		"loadUnitCode": validated["loadUnitCode"],
+		"loadUnitType": validated["loadUnitType"],
+		"handlingMode": validated["handlingMode"],
+		"currentStatus": validated["currentStatus"],
+		"groupBarcode": validated["groupBarcode"],
+		"groupQrCode": validated["groupQrCode"],
+		"groupLabelStatus": validated["groupLabelStatus"],
+		"groupLabelPrintedAt": validated["groupLabelPrintedAt"],
+		"parentLoadUnitId": validated["parentLoadUnitId"],
+		"originFacilityId": validated["originFacilityId"],
+		"currentFacilityId": validated["currentFacilityId"],
+		"destinationFacilityId": validated["destinationFacilityId"],
+		"tripId": validated["tripId"],
+		"sealed": validated["sealed"],
+		"weightKg": validated["weightKg"],
+		"volumeM3": validated["volumeM3"],
+		"parcelCount": validated["parcelCount"],
+		"notes": validated["notes"],
+		"createdAt": now,
+		"updatedAt": now,
+	}
+
+	db = get_db()
+	_ensure_trip_indexes(db)
+	result = db.load_units.insert_one(doc)
+	load_unit_id = str(result.inserted_id)
+
+	log_audit(
+		action="load_unit.created",
+		entity_type="LoadUnit",
+		entity_id=load_unit_id,
+		user_id=user_id,
+		details={
+			"loadUnitCode": validated["loadUnitCode"],
+			"loadUnitType": validated["loadUnitType"],
+			"handlingMode": validated["handlingMode"],
+			"currentStatus": validated["currentStatus"],
+			"tripId": str(validated["tripId"]) if validated["tripId"] else None,
+			"parentLoadUnitId": str(validated["parentLoadUnitId"]) if validated["parentLoadUnitId"] else None,
+		},
+	)
+	return load_unit_id
+
+
+def update_load_unit(load_unit_id: str, data: dict, user_id=None) -> None:
+	existing = get_load_unit(load_unit_id)
+	if existing is None:
+		raise ValidationError("Load unit not found.")
+
+	validated = _validate_and_normalize_load_unit_data(data, existing=existing)
+	by_code = get_load_unit_by_code(validated["loadUnitCode"])
+	if by_code and str(by_code["_id"]) != load_unit_id:
+		raise ValidationError(f"Load unit code '{validated['loadUnitCode']}' is already in use.")
+
+	updates = {
+		"loadUnitCode": validated["loadUnitCode"],
+		"loadUnitType": validated["loadUnitType"],
+		"handlingMode": validated["handlingMode"],
+		"currentStatus": validated["currentStatus"],
+		"groupBarcode": validated["groupBarcode"],
+		"groupQrCode": validated["groupQrCode"],
+		"groupLabelStatus": validated["groupLabelStatus"],
+		"groupLabelPrintedAt": validated["groupLabelPrintedAt"],
+		"parentLoadUnitId": validated["parentLoadUnitId"],
+		"originFacilityId": validated["originFacilityId"],
+		"currentFacilityId": validated["currentFacilityId"],
+		"destinationFacilityId": validated["destinationFacilityId"],
+		"tripId": validated["tripId"],
+		"sealed": validated["sealed"],
+		"weightKg": validated["weightKg"],
+		"volumeM3": validated["volumeM3"],
+		"parcelCount": validated["parcelCount"],
+		"notes": validated["notes"],
+		"updatedAt": utcnow(),
+	}
+
+	db = get_db()
+	_ensure_trip_indexes(db)
+	db.load_units.update_one({"_id": existing["_id"]}, {"$set": updates})
+
+	old_trip_id = existing.get("tripId")
+	new_trip_id = validated.get("tripId")
+	association_changed = str(old_trip_id or "") != str(new_trip_id or "")
+
+	log_audit(
+		action="load_unit.updated",
+		entity_type="LoadUnit",
+		entity_id=load_unit_id,
+		user_id=user_id,
+		details={
+			"loadUnitCode": validated["loadUnitCode"],
+			"handlingMode": validated["handlingMode"],
+			"currentStatus": validated["currentStatus"],
+			"tripId": str(new_trip_id) if new_trip_id else None,
+			"parentLoadUnitId": str(validated["parentLoadUnitId"]) if validated["parentLoadUnitId"] else None,
+		},
+	)
+
+	if association_changed:
+		log_audit(
+			action="load_unit.trip_association_changed",
+			entity_type="LoadUnit",
+			entity_id=load_unit_id,
+			user_id=user_id,
+			details={
+				"loadUnitCode": validated["loadUnitCode"],
+				"fromTripId": str(old_trip_id) if old_trip_id else None,
+				"toTripId": str(new_trip_id) if new_trip_id else None,
+			},
+		)
+
+
+def list_load_unit_items(load_unit_id: str) -> list:
+	db = get_db()
+	try:
+		load_unit_oid = ObjectId(load_unit_id)
+	except (InvalidId, TypeError):
+		return []
+	if db.load_units.find_one({"_id": load_unit_oid}, {"_id": 1}) is None:
+		return []
+	_ensure_trip_indexes(db)
+	items = list(db.load_unit_items.find({"loadUnitId": load_unit_oid}).sort("createdAt", -1))
+	_attach_load_unit_item_refs(items)
+	return items
+
+
+def create_load_unit_item(load_unit_id: str, data: dict, user_id=None) -> str:
+	validated = _validate_and_normalize_load_unit_item_data(load_unit_id, data)
+	now = utcnow()
+	doc = {
+		"loadUnitId": validated["loadUnitId"],
+		"itemType": validated["itemType"],
+		"itemRefId": validated["itemRefId"],
+		"quantity": validated["quantity"],
+		"createdAt": now,
+		"updatedAt": now,
+	}
+	db = get_db()
+	_ensure_trip_indexes(db)
+	try:
+		result = db.load_unit_items.insert_one(doc)
+	except DuplicateKeyError:
+		raise ValidationError("This membership already exists for the selected Load Unit.")
+	item_id = str(result.inserted_id)
+
+	if validated["itemType"] == LoadUnitItemType.LOAD_UNIT.value:
+		db.load_units.update_one(
+			{"_id": validated["itemRefId"]},
+			{"$set": {"parentLoadUnitId": validated["loadUnitId"], "updatedAt": utcnow()}},
+		)
+
+	log_audit(
+		action="load_unit_item.created",
+		entity_type="LoadUnitItem",
+		entity_id=item_id,
+		user_id=user_id,
+		details={
+			"loadUnitId": str(validated["loadUnitId"]),
+			"itemType": validated["itemType"],
+			"itemRefId": str(validated["itemRefId"]),
+			"quantity": validated["quantity"],
+		},
+	)
+	return item_id
+
+
+def update_load_unit_item(load_unit_id: str, item_id: str, data: dict, user_id=None) -> None:
+	item = get_load_unit_item(item_id)
+	if item is None:
+		raise ValidationError("Load Unit item not found.")
+	if str(item.get("loadUnitId")) != str(load_unit_id):
+		raise ValidationError("Membership item does not belong to this Load Unit.")
+
+	quantity = _parse_non_negative_int(
+		data.get("quantity") if data.get("quantity") not in (None, "") else item.get("quantity") or 1,
+		"quantity",
+	)
+	validated = {"quantity": quantity if quantity is not None else 1}
+	db = get_db()
+	_ensure_trip_indexes(db)
+	db.load_unit_items.update_one(
+		{"_id": item["_id"]},
+		{"$set": {"quantity": validated["quantity"], "updatedAt": utcnow()}},
+	)
+
+	log_audit(
+		action="load_unit_item.updated",
+		entity_type="LoadUnitItem",
+		entity_id=item_id,
+		user_id=user_id,
+		details={
+			"loadUnitId": str(item.get("loadUnitId")),
+			"itemType": item.get("itemType"),
+			"itemRefId": str(item.get("itemRefId")),
+			"quantity": validated["quantity"],
+		},
+	)
+
+
+def delete_load_unit_item(load_unit_id: str, item_id: str, user_id=None) -> None:
+	item = get_load_unit_item(item_id)
+	if item is None:
+		raise ValidationError("Load Unit item not found.")
+	if str(item.get("loadUnitId")) != str(load_unit_id):
+		raise ValidationError("Membership item does not belong to this Load Unit.")
+
+	db = get_db()
+	_ensure_trip_indexes(db)
+	db.load_unit_items.delete_one({"_id": item["_id"]})
+
+	if item.get("itemType") == LoadUnitItemType.LOAD_UNIT.value:
+		child = db.load_units.find_one({"_id": item.get("itemRefId")})
+		if child and child.get("parentLoadUnitId") == item.get("loadUnitId"):
+			db.load_units.update_one(
+				{"_id": child["_id"]},
+				{"$set": {"parentLoadUnitId": None, "updatedAt": utcnow()}},
+			)
+
+	log_audit(
+		action="load_unit_item.deleted",
+		entity_type="LoadUnitItem",
+		entity_id=item_id,
+		user_id=user_id,
+		details={
+			"loadUnitId": str(item.get("loadUnitId")),
+			"itemType": item.get("itemType"),
+			"itemRefId": str(item.get("itemRefId")),
+			"quantity": item.get("quantity"),
+		},
+	)
+
+
+def get_load_unit_item(item_id: str) -> dict | None:
+	db = get_db()
+	try:
+		item_oid = ObjectId(item_id)
+	except (InvalidId, TypeError):
+		return None
+	item = db.load_unit_items.find_one({"_id": item_oid})
+	if item:
+		_attach_load_unit_item_refs([item])
+	return item
+
+
 def _validate_from_plan_and_values(plan: dict, status: str, live_status: str) -> None:
 	valid_statuses = {s.value for s in TripState}
 	if status not in valid_statuses:
@@ -358,6 +701,131 @@ def _validate_from_plan_and_values(plan: dict, status: str, live_status: str) ->
 		raise ValidationError("Trip plan must have origin and destination facilities.")
 
 
+def _validate_and_normalize_load_unit_data(data: dict, existing: dict | None = None) -> dict:
+	require_fields(
+		data,
+		["loadUnitCode", "loadUnitType", "currentStatus", "handlingMode", "originFacilityId", "destinationFacilityId"],
+	)
+
+	load_unit_code = (data.get("loadUnitCode") or "").strip().upper()
+	load_unit_type = (data.get("loadUnitType") or "").strip().upper()
+	current_status = (data.get("currentStatus") or "").strip().upper()
+	handling_mode = (data.get("handlingMode") or "").strip().upper()
+	group_barcode = _str_or_none(data.get("groupBarcode"))
+	group_qr_code = _str_or_none(data.get("groupQrCode"))
+	group_label_status = (data.get("groupLabelStatus") or "").strip().upper()
+	group_label_printed_at = _parse_optional_datetime(data.get("groupLabelPrintedAt"), "groupLabelPrintedAt")
+
+	if load_unit_type not in {value.value for value in LoadUnitType}:
+		raise ValidationError("Invalid loadUnitType.")
+	if current_status not in {value.value for value in LoadUnitStatus}:
+		raise ValidationError("Invalid currentStatus.")
+	if handling_mode not in {value.value for value in LoadUnitHandlingMode}:
+		raise ValidationError("Invalid handlingMode.")
+	valid_label_statuses = {value.value for value in GroupLabelStatus}
+	if group_label_status and group_label_status not in valid_label_statuses:
+		raise ValidationError("Invalid groupLabelStatus.")
+
+	if handling_mode == LoadUnitHandlingMode.LOOSE.value:
+		group_label_status = group_label_status or GroupLabelStatus.NOT_REQUIRED.value
+	else:
+		group_label_status = group_label_status or GroupLabelStatus.NOT_PRINTED.value
+
+	if group_label_status == GroupLabelStatus.NOT_REQUIRED.value and handling_mode != LoadUnitHandlingMode.LOOSE.value:
+		raise ValidationError("groupLabelStatus NOT_REQUIRED is valid only for LOOSE handlingMode.")
+
+	origin_facility_id = _parse_required_object_id(data.get("originFacilityId"), "originFacilityId")
+	destination_facility_id = _parse_required_object_id(data.get("destinationFacilityId"), "destinationFacilityId")
+	if origin_facility_id == destination_facility_id:
+		raise ValidationError("originFacilityId and destinationFacilityId cannot be the same.")
+
+	current_facility_id = _parse_optional_object_id(data.get("currentFacilityId"), "currentFacilityId")
+	trip_id = _parse_optional_object_id(data.get("tripId"), "tripId")
+	parent_load_unit_id = _parse_optional_object_id(data.get("parentLoadUnitId"), "parentLoadUnitId")
+
+	sealed = bool(data.get("sealed"))
+	weight_kg = _parse_non_negative_float(data.get("weightKg"), "weightKg")
+	volume_m3 = _parse_non_negative_float(data.get("volumeM3"), "volumeM3")
+	parcel_count = _parse_non_negative_int(data.get("parcelCount"), "parcelCount")
+	notes = _str_or_none(data.get("notes"))
+
+	db = get_db()
+	_ensure_trip_indexes(db)
+	if db.facilities.find_one({"_id": origin_facility_id}) is None:
+		raise ValidationError("originFacilityId does not reference an existing Facility.")
+	if db.facilities.find_one({"_id": destination_facility_id}) is None:
+		raise ValidationError("destinationFacilityId does not reference an existing Facility.")
+	if current_facility_id and db.facilities.find_one({"_id": current_facility_id}) is None:
+		raise ValidationError("currentFacilityId does not reference an existing Facility.")
+	if parent_load_unit_id and db.load_units.find_one({"_id": parent_load_unit_id}) is None:
+		raise ValidationError("parentLoadUnitId does not reference an existing Load Unit.")
+
+	if existing is not None and parent_load_unit_id and parent_load_unit_id == existing.get("_id"):
+		raise ValidationError("Load Unit cannot be its own parent.")
+
+	if existing is not None and parent_load_unit_id and _is_ancestor_load_unit(parent_load_unit_id, existing.get("_id")):
+		raise ValidationError("Circular parent-child relationship is not allowed.")
+
+	trip = None
+	if trip_id:
+		trip = db.trips.find_one({"_id": trip_id})
+		if trip is None:
+			raise ValidationError("tripId does not reference an existing Trip.")
+
+	if trip and trip.get("originFacilityId") and trip.get("originFacilityId") != origin_facility_id:
+		raise ValidationError("Load Unit origin must match Trip origin when tripId is set.")
+	if trip and trip.get("destinationFacilityId") and trip.get("destinationFacilityId") != destination_facility_id:
+		raise ValidationError("Load Unit destination must match Trip destination when tripId is set.")
+
+	if trip_id and current_status == LoadUnitStatus.CREATED.value:
+		current_status = LoadUnitStatus.ALLOCATED_TO_TRIP.value
+
+	if not trip_id and current_status in {
+		LoadUnitStatus.ALLOCATED_TO_TRIP.value,
+		LoadUnitStatus.LOADED.value,
+		LoadUnitStatus.IN_TRANSIT.value,
+	}:
+		raise ValidationError("Load Unit status requires tripId for allocated or transport states.")
+
+	if handling_mode in {LoadUnitHandlingMode.GROUPED.value, LoadUnitHandlingMode.NESTED_GROUP.value}:
+		if not group_barcode and not group_qr_code:
+			# Allow gradual adoption: not mandatory, but keep warning-level logic visible to users via notes.
+			pass
+	if handling_mode == LoadUnitHandlingMode.LOOSE.value:
+		if group_label_status not in {GroupLabelStatus.NOT_REQUIRED.value, GroupLabelStatus.NOT_PRINTED.value} and not (group_barcode or group_qr_code):
+			raise ValidationError("LOOSE handlingMode cannot use attached/damaged/replaced label states without barcode or QR.")
+
+	if existing is not None:
+		existing_trip_id = existing.get("tripId")
+		if existing_trip_id and not trip_id:
+			existing_status = existing.get("currentStatus")
+			if existing_status in {LoadUnitStatus.LOADED.value, LoadUnitStatus.IN_TRANSIT.value}:
+				raise ValidationError("Cannot remove trip association while Load Unit is LOADED or IN_TRANSIT.")
+			if existing_status == LoadUnitStatus.ALLOCATED_TO_TRIP.value:
+				current_status = LoadUnitStatus.CREATED.value
+
+	return {
+		"loadUnitCode": load_unit_code,
+		"loadUnitType": load_unit_type,
+		"handlingMode": handling_mode,
+		"currentStatus": current_status,
+		"groupBarcode": group_barcode,
+		"groupQrCode": group_qr_code,
+		"groupLabelStatus": group_label_status,
+		"groupLabelPrintedAt": group_label_printed_at,
+		"parentLoadUnitId": parent_load_unit_id,
+		"originFacilityId": origin_facility_id,
+		"currentFacilityId": current_facility_id,
+		"destinationFacilityId": destination_facility_id,
+		"tripId": trip_id,
+		"sealed": sealed,
+		"weightKg": weight_kg,
+		"volumeM3": volume_m3,
+		"parcelCount": parcel_count,
+		"notes": notes,
+	}
+
+
 def _default_trip_code(trip_plan_code: str) -> str:
 	base = (trip_plan_code or "TRIP").strip().upper()
 	return f"{base}-RUN"
@@ -366,6 +834,208 @@ def _default_trip_code(trip_plan_code: str) -> str:
 def _str_or_none(val):
 	s = (val or "").strip()
 	return s or None
+
+
+def _parse_required_object_id(value, field_name: str) -> ObjectId:
+	try:
+		oid = ObjectId((value or "").strip())
+	except (InvalidId, TypeError, AttributeError):
+		raise ValidationError(f"{field_name} must be a valid identifier.")
+	return oid
+
+
+def _parse_optional_object_id(value, field_name: str) -> ObjectId | None:
+	if value in (None, ""):
+		return None
+	return _parse_required_object_id(value, field_name)
+
+
+def _parse_non_negative_float(value, field_name: str) -> float | None:
+	if value in (None, ""):
+		return None
+	try:
+		parsed = float(value)
+	except (TypeError, ValueError):
+		raise ValidationError(f"{field_name} must be a valid number.")
+	if parsed < 0:
+		raise ValidationError(f"{field_name} cannot be negative.")
+	return parsed
+
+
+def _parse_non_negative_int(value, field_name: str) -> int | None:
+	if value in (None, ""):
+		return None
+	try:
+		parsed = int(value)
+	except (TypeError, ValueError):
+		raise ValidationError(f"{field_name} must be a whole number.")
+	if parsed < 0:
+		raise ValidationError(f"{field_name} cannot be negative.")
+	return parsed
+
+
+def _parse_optional_datetime(value, field_name: str) -> datetime | None:
+	if value in (None, ""):
+		return None
+	try:
+		return datetime.fromisoformat(str(value))
+	except (TypeError, ValueError):
+		raise ValidationError(f"{field_name} must be a valid datetime.")
+
+
+def _is_ancestor_load_unit(target_id: ObjectId, maybe_ancestor_id: ObjectId) -> bool:
+	"""Return True when maybe_ancestor_id is found in target's parent chain."""
+	db = get_db()
+	visited = set()
+	current = db.load_units.find_one({"_id": target_id})
+	while current and current.get("parentLoadUnitId"):
+		parent_id = current.get("parentLoadUnitId")
+		if parent_id == maybe_ancestor_id:
+			return True
+		if parent_id in visited:
+			break
+		visited.add(parent_id)
+		current = db.load_units.find_one({"_id": parent_id}, {"parentLoadUnitId": 1})
+	return False
+
+
+def _has_containment_path(start_load_unit_id: ObjectId, target_load_unit_id: ObjectId) -> bool:
+	"""Return True when target is reachable from start by LOAD_UNIT membership edges."""
+	db = get_db()
+	queue = [start_load_unit_id]
+	visited = set()
+	while queue:
+		current = queue.pop(0)
+		if current == target_load_unit_id:
+			return True
+		if current in visited:
+			continue
+		visited.add(current)
+		for edge in db.load_unit_items.find({"loadUnitId": current, "itemType": LoadUnitItemType.LOAD_UNIT.value}, {"itemRefId": 1}):
+			child_ref = edge.get("itemRefId")
+			if isinstance(child_ref, ObjectId):
+				queue.append(child_ref)
+	return False
+
+
+def _attach_load_unit_hierarchy(load_unit: dict) -> None:
+	db = get_db()
+	parent_id = load_unit.get("parentLoadUnitId")
+	if parent_id:
+		load_unit["_parentLoadUnit"] = db.load_units.find_one({"_id": parent_id}, {"loadUnitCode": 1, "loadUnitType": 1, "currentStatus": 1})
+	else:
+		load_unit["_parentLoadUnit"] = None
+
+	children = list(
+		db.load_units.find(
+			{"parentLoadUnitId": load_unit["_id"]},
+			{"loadUnitCode": 1, "loadUnitType": 1, "handlingMode": 1, "currentStatus": 1, "tripId": 1},
+		).sort("loadUnitCode", 1)
+	)
+	if children:
+		_attach_load_unit_refs(children)
+	load_unit["_childLoadUnits"] = children
+
+
+def _attach_load_unit_item_refs(items: list) -> None:
+	if not items:
+		return
+	db = get_db()
+	load_unit_ids = set()
+	shipment_ids = set()
+	shipment_nos = set()
+	for item in items:
+		if item.get("loadUnitId"):
+			load_unit_ids.add(item["loadUnitId"])
+		if item.get("itemType") == LoadUnitItemType.LOAD_UNIT.value and isinstance(item.get("itemRefId"), ObjectId):
+			load_unit_ids.add(item["itemRefId"])
+		if item.get("itemType") == LoadUnitItemType.SHIPMENT.value:
+			ref = item.get("itemRefId")
+			if isinstance(ref, ObjectId):
+				shipment_ids.add(ref)
+			elif isinstance(ref, str):
+				shipment_nos.add(ref)
+
+	load_units = {
+		doc["_id"]: doc
+		for doc in db.load_units.find({"_id": {"$in": list(load_unit_ids)}}, {"loadUnitCode": 1, "loadUnitType": 1, "currentStatus": 1})
+	} if load_unit_ids else {}
+
+	shipments = {}
+	if "shipments" in db.list_collection_names():
+		query = {"$or": []}
+		if shipment_ids:
+			query["$or"].append({"_id": {"$in": list(shipment_ids)}})
+		if shipment_nos:
+			query["$or"].append({"shipmentNo": {"$in": list(shipment_nos)}})
+		if query["$or"]:
+			for doc in db.shipments.find(query, {"shipmentNo": 1}):
+				shipments[str(doc.get("_id"))] = doc
+				if doc.get("shipmentNo"):
+					shipments[str(doc.get("shipmentNo"))] = doc
+
+	for item in items:
+		item["_loadUnit"] = load_units.get(item.get("loadUnitId"))
+		item["_itemLoadUnit"] = None
+		item["_itemShipment"] = None
+		if item.get("itemType") == LoadUnitItemType.LOAD_UNIT.value:
+			item["_itemLoadUnit"] = load_units.get(item.get("itemRefId"))
+		elif item.get("itemType") == LoadUnitItemType.SHIPMENT.value:
+			ref = item.get("itemRefId")
+			item["_itemShipment"] = shipments.get(str(ref))
+
+
+def _validate_and_normalize_load_unit_item_data(load_unit_id: str, data: dict, existing: dict | None = None) -> dict:
+	require_fields(data, ["itemType", "itemRefId"])
+	parent_load_unit = get_load_unit(load_unit_id)
+	if parent_load_unit is None:
+		raise ValidationError("Load Unit not found.")
+	if parent_load_unit.get("handlingMode") == LoadUnitHandlingMode.LOOSE.value:
+		raise ValidationError("LOOSE Load Unit cannot contain membership items. Set handlingMode to GROUPED or NESTED_GROUP.")
+
+	item_type = (data.get("itemType") or "").strip().upper()
+	if item_type not in {value.value for value in LoadUnitItemType}:
+		raise ValidationError("Invalid itemType.")
+
+	quantity = _parse_non_negative_int(data.get("quantity") if data.get("quantity") not in (None, "") else 1, "quantity")
+	quantity = quantity if quantity is not None else 1
+
+	item_ref_raw = (data.get("itemRefId") or "").strip()
+	db = get_db()
+	resolved_ref = None
+
+	if item_type == LoadUnitItemType.LOAD_UNIT.value:
+		child_id = _parse_required_object_id(item_ref_raw, "itemRefId")
+		if child_id == parent_load_unit["_id"]:
+			raise ValidationError("Load Unit cannot directly contain itself.")
+		child = db.load_units.find_one({"_id": child_id})
+		if child is None:
+			raise ValidationError("itemRefId must reference an existing Load Unit.")
+		if _has_containment_path(child_id, parent_load_unit["_id"]):
+			raise ValidationError("Recursive containment is not allowed.")
+		resolved_ref = child_id
+	else:
+		if "shipments" in db.list_collection_names() and db.shipments.count_documents({}) > 0:
+			shipment = None
+			try:
+				shipment = db.shipments.find_one({"_id": ObjectId(item_ref_raw)})
+			except (InvalidId, TypeError):
+				shipment = db.shipments.find_one({"shipmentNo": item_ref_raw})
+			if shipment is None:
+				raise ValidationError("itemRefId must reference an existing Shipment.")
+			resolved_ref = shipment.get("_id")
+		else:
+			resolved_ref = item_ref_raw
+
+	if existing is not None and item_type != existing.get("itemType"):
+		raise ValidationError("itemType cannot be changed during update.")
+
+	return {
+		"loadUnitId": parent_load_unit["_id"],
+		"itemType": item_type,
+		"itemRefId": resolved_ref,
+		"quantity": quantity,
+	}
 
 
 def _attach_refs(trips: list) -> None:
@@ -404,7 +1074,72 @@ def _attach_refs(trips: list) -> None:
 		t["_destinationFacility"] = facilities.get(t.get("destinationFacilityId"))
 
 
+def _attach_load_unit_refs(load_units: list) -> None:
+	if not load_units:
+		return
+	db = get_db()
+
+	facility_ids = set()
+	trip_ids = set()
+	parent_ids = set()
+	for unit in load_units:
+		if unit.get("originFacilityId"):
+			facility_ids.add(unit["originFacilityId"])
+		if unit.get("destinationFacilityId"):
+			facility_ids.add(unit["destinationFacilityId"])
+		if unit.get("currentFacilityId"):
+			facility_ids.add(unit["currentFacilityId"])
+		if unit.get("tripId"):
+			trip_ids.add(unit["tripId"])
+		if unit.get("parentLoadUnitId"):
+			parent_ids.add(unit["parentLoadUnitId"])
+
+	facilities = {
+		item["_id"]: item
+		for item in db.facilities.find({"_id": {"$in": list(facility_ids)}}, {"facilityCode": 1, "name": 1})
+	} if facility_ids else {}
+
+	trips = {
+		item["_id"]: item
+		for item in db.trips.find({"_id": {"$in": list(trip_ids)}}, {"tripCode": 1, "status": 1})
+	} if trip_ids else {}
+
+	parents = {
+		item["_id"]: item
+		for item in db.load_units.find({"_id": {"$in": list(parent_ids)}}, {"loadUnitCode": 1, "loadUnitType": 1})
+	} if parent_ids else {}
+
+	for unit in load_units:
+		unit["_originFacility"] = facilities.get(unit.get("originFacilityId"))
+		unit["_destinationFacility"] = facilities.get(unit.get("destinationFacilityId"))
+		unit["_currentFacility"] = facilities.get(unit.get("currentFacilityId"))
+		unit["_trip"] = trips.get(unit.get("tripId"))
+		unit["_parentLoadUnit"] = parents.get(unit.get("parentLoadUnitId"))
+
+
 def _ensure_trip_indexes(db):
 	db.trips.create_index("tripCode", unique=True, name="ux_trip_code")
 	db.trips.create_index("tripPlanId", unique=True, name="ux_trip_plan_id")
 	db.trips.create_index("plannedDepartureAt", name="ix_trip_planned_departure")
+
+	db.load_units.create_index("loadUnitCode", unique=True, name="ux_load_unit_code")
+	db.load_units.create_index("tripId", name="ix_load_unit_trip_id")
+	db.load_units.create_index("parentLoadUnitId", name="ix_load_unit_parent_id")
+	db.load_units.create_index("originFacilityId", name="ix_load_unit_origin_facility_id")
+	db.load_units.create_index("destinationFacilityId", name="ix_load_unit_destination_facility_id")
+	db.load_units.create_index("currentStatus", name="ix_load_unit_status")
+	db.load_units.create_index("loadUnitType", name="ix_load_unit_type")
+	db.load_units.create_index("handlingMode", name="ix_load_unit_handling_mode")
+	db.load_units.create_index("groupLabelStatus", name="ix_load_unit_group_label_status")
+	db.load_units.create_index("groupBarcode", name="ix_load_unit_group_barcode")
+	db.load_units.create_index("groupQrCode", name="ix_load_unit_group_qrcode")
+	db.load_units.create_index("createdAt", name="ix_load_unit_created_at")
+
+	db.load_unit_items.create_index("loadUnitId", name="ix_load_unit_item_load_unit_id")
+	db.load_unit_items.create_index("itemType", name="ix_load_unit_item_type")
+	db.load_unit_items.create_index("itemRefId", name="ix_load_unit_item_ref_id")
+	db.load_unit_items.create_index(
+		[("loadUnitId", 1), ("itemType", 1), ("itemRefId", 1)],
+		unique=True,
+		name="ux_load_unit_item_membership",
+	)

@@ -3,12 +3,13 @@ from flask import Blueprint, render_template, request, redirect, url_for, flash
 from . import services as network_svc
 from . import lane_services as lane_svc
 from app.common.validators import ValidationError
-from app.common.enums import FacilityType, LaneType
+from app.common.enums import FacilityType, LaneType, SorterScanningMode
 
 network_bp = Blueprint("network", __name__, template_folder="templates")
 
 _FACILITY_TYPES = list(FacilityType)
 _LANE_TYPES = list(LaneType)
+_SORTER_SCANNING_MODES = [mode.value for mode in SorterScanningMode]
 
 
 @network_bp.route("/")
@@ -42,6 +43,10 @@ def facility_new():
     if request.method == "POST":
         form_data = request.form.to_dict()
         form_data["isActive"] = "isActive" in request.form
+        form_data["hasAutomatedSorter"] = "hasAutomatedSorter" in request.form
+        form_data["sorterSupportsBarcode"] = "sorterSupportsBarcode" in request.form
+        form_data["sorterSupportsQrCode"] = "sorterSupportsQrCode" in request.form
+        form_data["sorterIsActive"] = "sorterIsActive" in request.form
         try:
             facility_id = network_svc.create_facility(form_data)
             flash("Facility created successfully.", "success")
@@ -54,6 +59,7 @@ def facility_new():
         facility=None,
         form_data=form_data,
         facility_types=_FACILITY_TYPES,
+        sorter_scanning_modes=_SORTER_SCANNING_MODES,
         action_url=url_for("network.facility_new"),
     )
 
@@ -87,6 +93,10 @@ def facility_edit(facility_id):
     if request.method == "POST":
         form_data = request.form.to_dict()
         form_data["isActive"] = "isActive" in request.form
+        form_data["hasAutomatedSorter"] = "hasAutomatedSorter" in request.form
+        form_data["sorterSupportsBarcode"] = "sorterSupportsBarcode" in request.form
+        form_data["sorterSupportsQrCode"] = "sorterSupportsQrCode" in request.form
+        form_data["sorterIsActive"] = "sorterIsActive" in request.form
         try:
             network_svc.update_facility(facility_id, form_data)
             flash("Facility updated successfully.", "success")
@@ -99,6 +109,7 @@ def facility_edit(facility_id):
         facility=facility,
         form_data=form_data,
         facility_types=_FACILITY_TYPES,
+        sorter_scanning_modes=_SORTER_SCANNING_MODES,
         action_url=url_for("network.facility_edit", facility_id=facility_id),
     )
 

@@ -1,0 +1,68 @@
+{% extends "base.html" %}
+{% block title %}{{ 'Edit Gate' if gate else 'New Gate' }}{% endblock %}
+{% block content %}
+<div class="page-header d-flex justify-content-between align-items-center">
+  <div>
+    <h1 class="h4 mb-0">{{ 'Edit Gate' if gate else 'New Gate' }}</h1>
+    <div class="small text-muted mt-1">Configure hub gate availability and operating properties.</div>
+  </div>
+</div>
+
+<form method="POST" action="{{ action_url }}">
+  <div class="card border-0 shadow-sm mb-4">
+    <div class="card-body">
+      <div class="row g-3">
+        <div class="col-md-3">
+          <label class="form-label" for="gateCode">Gate Code</label>
+          <input class="form-control font-monospace text-uppercase" id="gateCode" name="gateCode" value="{{ form_data.get('gateCode', '') }}" required>
+        </div>
+        <div class="col-md-3">
+          <label class="form-label" for="facilityId">Facility</label>
+          <select class="form-select" id="facilityId" name="facilityId" required>
+            <option value="">Select facility</option>
+            {% for facility in facilities %}
+            <option value="{{ facility._id }}" {% if form_data.get('facilityId') == facility._id | string %}selected{% endif %}>{{ facility.facilityCode }} — {{ facility.name }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="col-md-2">
+          <label class="form-label" for="gateType">Gate Type</label>
+          <select class="form-select" id="gateType" name="gateType" required>
+            {% for value in gate_types %}
+            <option value="{{ value }}" {% if form_data.get('gateType') == value %}selected{% endif %}>{{ value }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="col-md-2">
+          <label class="form-label" for="status">Status</label>
+          <select class="form-select" id="status" name="status" required>
+            {% for value in gate_statuses %}
+            <option value="{{ value }}" {% if form_data.get('status') == value %}selected{% endif %}>{{ value }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="col-md-2">
+          <label class="form-label" for="zone">Zone</label>
+          <input class="form-control" id="zone" name="zone" value="{{ form_data.get('zone', '') }}">
+        </div>
+        <div class="col-md-3">
+          <div class="form-check mt-4">
+            <input class="form-check-input" type="checkbox" id="supportsSorterFeed" name="supportsSorterFeed" {% if form_data.get('supportsSorterFeed') %}checked{% endif %}>
+            <label class="form-check-label" for="supportsSorterFeed">Supports Sorter Feed</label>
+          </div>
+        </div>
+        <div class="col-md-3">
+          <div class="form-check mt-4">
+            <input class="form-check-input" type="checkbox" id="isActive" name="isActive" {% if form_data.get('isActive', True) %}checked{% endif %}>
+            <label class="form-check-label" for="isActive">Active</label>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="d-flex gap-2">
+    <button class="btn btn-primary" type="submit">{{ 'Save Gate' if gate else 'Create Gate' }}</button>
+    <a class="btn btn-outline-secondary" href="{{ url_for('hub_ops.gate_list') }}">Cancel</a>
+  </div>
+</form>
+{% endblock %}

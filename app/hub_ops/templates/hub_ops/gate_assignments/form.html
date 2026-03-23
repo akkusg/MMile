@@ -1,0 +1,73 @@
+{% extends "base.html" %}
+{% block title %}{{ 'Edit Gate Assignment' if assignment else 'New Gate Assignment' }}{% endblock %}
+{% block content %}
+<div class="page-header d-flex justify-content-between align-items-center">
+  <div>
+    <h1 class="h4 mb-0">{{ 'Edit Gate Assignment' if assignment else 'New Gate Assignment' }}</h1>
+    <div class="small text-muted mt-1">Outbound gate assignment flow for trip departure preparation.</div>
+  </div>
+</div>
+
+<form method="POST" action="{{ action_url }}">
+  <div class="card border-0 shadow-sm mb-4">
+    <div class="card-body">
+      <div class="row g-3">
+        <div class="col-md-4">
+          <label class="form-label" for="tripId">Trip</label>
+          <select class="form-select" id="tripId" name="tripId" required>
+            <option value="">Select trip</option>
+            {% for trip in trips %}
+            <option value="{{ trip._id }}" {% if form_data.get('tripId') == trip._id | string %}selected{% endif %}>{{ trip.tripCode }} — {{ trip._originFacility.facilityCode if trip._originFacility else '—' }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="col-md-4">
+          <label class="form-label" for="gateId">Gate</label>
+          <select class="form-select" id="gateId" name="gateId" required>
+            <option value="">Select gate</option>
+            {% for gate in gates %}
+            <option value="{{ gate._id }}" {% if form_data.get('gateId') == gate._id | string %}selected{% endif %}>{{ gate.gateCode }} — {{ gate.gateType }}{% if gate.zone %} — {{ gate.zone }}{% endif %}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="col-md-2">
+          <label class="form-label" for="assignmentType">Type</label>
+          <input class="form-control" id="assignmentType" name="assignmentType" value="OUTBOUND" readonly>
+        </div>
+        <div class="col-md-2">
+          <label class="form-label" for="status">Status</label>
+          <select class="form-select" id="status" name="status" required>
+            {% for value in assignment_statuses %}
+            <option value="{{ value }}" {% if form_data.get('status') == value %}selected{% endif %}>{{ value }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="col-md-3">
+          <label class="form-label" for="plannedStartAt">Planned Start</label>
+          <input class="form-control" type="datetime-local" id="plannedStartAt" name="plannedStartAt" value="{{ form_data.get('plannedStartAt', '') }}">
+        </div>
+        <div class="col-md-3">
+          <label class="form-label" for="plannedEndAt">Planned End</label>
+          <input class="form-control" type="datetime-local" id="plannedEndAt" name="plannedEndAt" value="{{ form_data.get('plannedEndAt', '') }}">
+        </div>
+        <div class="col-md-3">
+          <label class="form-label" for="actualStartAt">Actual Start</label>
+          <input class="form-control" type="datetime-local" id="actualStartAt" name="actualStartAt" value="{{ form_data.get('actualStartAt', '') }}">
+        </div>
+        <div class="col-md-3">
+          <label class="form-label" for="actualEndAt">Actual End</label>
+          <input class="form-control" type="datetime-local" id="actualEndAt" name="actualEndAt" value="{{ form_data.get('actualEndAt', '') }}">
+        </div>
+        <div class="col-md-12">
+          <label class="form-label" for="notes">Notes</label>
+          <textarea class="form-control" id="notes" name="notes" rows="3">{{ form_data.get('notes', '') }}</textarea>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="d-flex gap-2">
+    <button class="btn btn-primary" type="submit">{{ 'Save Assignment' if assignment else 'Create Assignment' }}</button>
+    <a class="btn btn-outline-secondary" href="{{ url_for('hub_ops.outbound_board') }}">Back</a>
+  </div>
+</form>
+{% endblock %}

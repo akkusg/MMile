@@ -1,0 +1,232 @@
+{% extends "base.html" %}
+{% block title %}{{ load_unit.loadUnitCode }} — Load Unit{% endblock %}
+
+{% block content %}
+<div class="page-header d-flex justify-content-between align-items-center">
+  <div>
+    <nav aria-label="breadcrumb" class="mb-1">
+      <ol class="breadcrumb mb-0 small">
+        <li class="breadcrumb-item"><a href="{{ url_for('dispatch.load_unit_list') }}">Load Units</a></li>
+        <li class="breadcrumb-item active">{{ load_unit.loadUnitCode }}</li>
+      </ol>
+    </nav>
+    <h1 class="h4 mb-0 font-monospace">{{ load_unit.loadUnitCode }}</h1>
+  </div>
+  <div class="d-flex gap-2">
+    <a href="{{ url_for('dispatch.load_unit_edit', load_unit_id=load_unit._id) }}" class="btn btn-sm btn-primary"><i class="bi bi-pencil me-1"></i>Edit</a>
+    <a href="{{ url_for('dispatch.load_unit_new', parentLoadUnitId=load_unit._id, tripId=load_unit.tripId or '') }}" class="btn btn-sm btn-outline-primary"><i class="bi bi-diagram-3 me-1"></i>Create Child</a>
+    <a href="{{ url_for('dispatch.load_unit_list') }}" class="btn btn-sm btn-outline-secondary">Back</a>
+  </div>
+</div>
+
+<div class="row g-3 mb-4">
+  <div class="col-md-3"><div class="card border-0 shadow-sm h-100"><div class="card-body"><div class="text-muted small">Type</div><div class="fw-semibold">{{ load_unit.loadUnitType }}</div></div></div></div>
+  <div class="col-md-3"><div class="card border-0 shadow-sm h-100"><div class="card-body"><div class="text-muted small">Handling Mode</div><div class="fw-semibold">{{ load_unit.handlingMode or 'LOOSE' }}</div></div></div></div>
+  <div class="col-md-3"><div class="card border-0 shadow-sm h-100"><div class="card-body"><div class="text-muted small">Status</div><div class="fw-semibold">{{ load_unit.currentStatus }}</div></div></div></div>
+  <div class="col-md-3"><div class="card border-0 shadow-sm h-100"><div class="card-body"><div class="text-muted small">Group Label</div><div class="fw-semibold">{{ load_unit.groupLabelStatus or 'NOT_REQUIRED' }}</div></div></div></div>
+  <div class="col-md-3"><div class="card border-0 shadow-sm h-100"><div class="card-body"><div class="text-muted small">Sealed</div><div class="fw-semibold">{{ 'Yes' if load_unit.sealed else 'No' }}</div></div></div></div>
+  <div class="col-md-3"><div class="card border-0 shadow-sm h-100"><div class="card-body"><div class="text-muted small">Parcels</div><div class="fw-semibold">{{ load_unit.parcelCount if load_unit.parcelCount is not none else '—' }}</div></div></div></div>
+</div>
+
+<div class="row g-4">
+  <div class="col-md-6">
+    <div class="card border-0 shadow-sm h-100">
+      <div class="card-header bg-white fw-semibold py-2 small"><i class="bi bi-geo-alt me-2 text-primary"></i>Facility Context</div>
+      <div class="card-body small">
+        <dl class="row mb-0">
+          <dt class="col-sm-5 text-muted fw-normal">Origin</dt><dd class="col-sm-7">{{ load_unit._originFacility.facilityCode if load_unit._originFacility else '—' }}</dd>
+          <dt class="col-sm-5 text-muted fw-normal">Current</dt><dd class="col-sm-7">{{ load_unit._currentFacility.facilityCode if load_unit._currentFacility else '—' }}</dd>
+          <dt class="col-sm-5 text-muted fw-normal">Destination</dt><dd class="col-sm-7">{{ load_unit._destinationFacility.facilityCode if load_unit._destinationFacility else '—' }}</dd>
+        </dl>
+      </div>
+    </div>
+  </div>
+
+  <div class="col-md-6">
+    <div class="card border-0 shadow-sm h-100">
+      <div class="card-header bg-white fw-semibold py-2 small"><i class="bi bi-truck me-2 text-primary"></i>Trip Association</div>
+      <div class="card-body small">
+        {% if load_unit._trip %}
+          <div class="mb-2">
+            <span class="text-muted">Trip:</span>
+            <a class="font-monospace text-decoration-none" href="{{ url_for('dispatch.trip_detail', trip_id=load_unit._trip._id) }}">{{ load_unit._trip.tripCode }}</a>
+          </div>
+          <div><span class="text-muted">Trip Status:</span> {{ load_unit._trip.status or '—' }}</div>
+        {% else %}
+          <div class="text-muted">This load unit is not assigned to a trip.</div>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+
+  <div class="col-md-6">
+    <div class="card border-0 shadow-sm h-100">
+      <div class="card-header bg-white fw-semibold py-2 small"><i class="bi bi-upc-scan me-2 text-primary"></i>Group Label Data</div>
+      <div class="card-body small">
+        <dl class="row mb-0">
+          <dt class="col-sm-5 text-muted fw-normal">Group Barcode</dt><dd class="col-sm-7 font-monospace">{{ load_unit.groupBarcode or '—' }}</dd>
+          <dt class="col-sm-5 text-muted fw-normal">Group QR</dt><dd class="col-sm-7 font-monospace">{{ load_unit.groupQrCode or '—' }}</dd>
+          <dt class="col-sm-5 text-muted fw-normal">Label Printed At</dt><dd class="col-sm-7">{{ load_unit.groupLabelPrintedAt.strftime('%Y-%m-%d %H:%M') if load_unit.groupLabelPrintedAt else '—' }}</dd>
+        </dl>
+      </div>
+    </div>
+  </div>
+
+  <div class="col-md-6">
+    <div class="card border-0 shadow-sm h-100">
+      <div class="card-header bg-white fw-semibold py-2 small"><i class="bi bi-diagram-3 me-2 text-primary"></i>Grouping Hierarchy</div>
+      <div class="card-body small">
+        <div class="mb-2">
+          <span class="text-muted">Parent:</span>
+          {% if load_unit._parentLoadUnit %}
+            <a class="font-monospace text-decoration-none" href="{{ url_for('dispatch.load_unit_detail', load_unit_id=load_unit._parentLoadUnit._id) }}">{{ load_unit._parentLoadUnit.loadUnitCode }}</a>
+          {% else %}
+            —
+          {% endif %}
+        </div>
+        <div>
+          <div class="text-muted mb-1">Child Load Units</div>
+          {% if load_unit._childLoadUnits %}
+          <ul class="list-group list-group-flush border rounded">
+            {% for child in load_unit._childLoadUnits %}
+            <li class="list-group-item py-2 d-flex justify-content-between align-items-center">
+              <a class="font-monospace text-decoration-none" href="{{ url_for('dispatch.load_unit_detail', load_unit_id=child._id) }}">{{ child.loadUnitCode }}</a>
+              <span class="badge bg-light text-dark">{{ child.handlingMode or 'LOOSE' }}</span>
+            </li>
+            {% endfor %}
+          </ul>
+          {% else %}
+            <div class="text-muted">No child load units.</div>
+          {% endif %}
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="col-md-6">
+    <div class="card border-0 shadow-sm h-100">
+      <div class="card-header bg-white fw-semibold py-2 small"><i class="bi bi-box-seam me-2 text-primary"></i>Metrics</div>
+      <div class="card-body small">
+        <dl class="row mb-0">
+          <dt class="col-sm-5 text-muted fw-normal">Weight</dt><dd class="col-sm-7">{{ '%.2f kg' | format(load_unit.weightKg) if load_unit.weightKg is not none else '—' }}</dd>
+          <dt class="col-sm-5 text-muted fw-normal">Volume</dt><dd class="col-sm-7">{{ '%.3f m3' | format(load_unit.volumeM3) if load_unit.volumeM3 is not none else '—' }}</dd>
+          <dt class="col-sm-5 text-muted fw-normal">Created</dt><dd class="col-sm-7">{{ load_unit.createdAt.strftime('%Y-%m-%d %H:%M') if load_unit.createdAt else '—' }}</dd>
+          <dt class="col-sm-5 text-muted fw-normal">Updated</dt><dd class="col-sm-7">{{ load_unit.updatedAt.strftime('%Y-%m-%d %H:%M') if load_unit.updatedAt else '—' }}</dd>
+        </dl>
+      </div>
+    </div>
+  </div>
+
+  <div class="col-md-6">
+    <div class="card border-0 shadow-sm h-100">
+      <div class="card-header bg-white fw-semibold py-2 small"><i class="bi bi-journal-text me-2 text-primary"></i>Notes</div>
+      <div class="card-body small">
+        {{ load_unit.notes or 'No notes.' }}
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="card border-0 shadow-sm mt-4 mb-4">
+  <div class="card-header bg-white fw-semibold py-2"><i class="bi bi-plus-square me-2 text-primary"></i>Add Membership Item</div>
+  <div class="card-body">
+    <form method="POST" action="{{ url_for('dispatch.load_unit_item_create', load_unit_id=load_unit._id) }}">
+      <div class="row g-2 align-items-end">
+        <div class="col-md-3">
+          <label class="form-label small" for="itemType">Item Type</label>
+          <select class="form-select form-select-sm" id="itemType" name="itemType" required>
+            {% for value in membership_item_types %}
+            <option value="{{ value }}">{{ value }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="col-md-5">
+          <label class="form-label small" for="itemRefId">Item Reference</label>
+          <input class="form-control form-control-sm" id="itemRefId" name="itemRefId" required placeholder="Load Unit ID / code or Shipment reference">
+          <div class="form-text">For LOAD_UNIT use child Load Unit id. For SHIPMENT use shipment id/no.</div>
+        </div>
+        <div class="col-md-2">
+          <label class="form-label small" for="quantity">Quantity</label>
+          <input class="form-control form-control-sm" id="quantity" name="quantity" type="number" min="0" step="1" value="1">
+        </div>
+        <div class="col-md-2">
+          <button class="btn btn-sm btn-primary w-100" type="submit">Add Item</button>
+        </div>
+      </div>
+    </form>
+
+    {% if child_candidate_units %}
+    <hr>
+    <form method="POST" action="{{ url_for('dispatch.load_unit_item_create', load_unit_id=load_unit._id) }}">
+      <input type="hidden" name="itemType" value="LOAD_UNIT">
+      <div class="row g-2 align-items-end">
+        <div class="col-md-8">
+          <label class="form-label small" for="childLoadUnitId">Quick Add Child Load Unit</label>
+          <select class="form-select form-select-sm" id="childLoadUnitId" name="itemRefId">
+            {% for unit in child_candidate_units %}
+            <option value="{{ unit._id }}">{{ unit.loadUnitCode }} ({{ unit.loadUnitType }} | {{ unit.handlingMode or 'LOOSE' }})</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="col-md-2">
+          <label class="form-label small" for="quickQuantity">Quantity</label>
+          <input class="form-control form-control-sm" id="quickQuantity" name="quantity" type="number" min="0" step="1" value="1">
+        </div>
+        <div class="col-md-2">
+          <button class="btn btn-sm btn-outline-primary w-100" type="submit">Add Child</button>
+        </div>
+      </div>
+    </form>
+    {% endif %}
+  </div>
+</div>
+
+<div class="card border-0 shadow-sm mt-4">
+  <div class="card-header bg-white fw-semibold py-2"><i class="bi bi-list-check me-2 text-primary"></i>Grouped Contents</div>
+  {% if load_unit._membershipItems %}
+  <div class="table-responsive">
+    <table class="table table-sm align-middle mb-0">
+      <thead class="table-light">
+        <tr>
+          <th>Item Type</th>
+          <th>Reference</th>
+          <th>Quantity</th>
+          <th>Created</th>
+          <th class="text-end">Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for item in load_unit._membershipItems %}
+        <tr>
+          <td><span class="badge bg-light text-dark">{{ item.itemType }}</span></td>
+          <td>
+            {% if item.itemType == 'LOAD_UNIT' and item._itemLoadUnit %}
+              <a class="font-monospace text-decoration-none" href="{{ url_for('dispatch.load_unit_detail', load_unit_id=item._itemLoadUnit._id) }}">{{ item._itemLoadUnit.loadUnitCode }}</a>
+            {% elif item.itemType == 'SHIPMENT' and item._itemShipment and item._itemShipment.shipmentNo %}
+              <span class="font-monospace">{{ item._itemShipment.shipmentNo }}</span>
+            {% else %}
+              <span class="font-monospace">{{ item.itemRefId }}</span>
+            {% endif %}
+          </td>
+          <td>
+            <form method="POST" action="{{ url_for('dispatch.load_unit_item_update', load_unit_id=load_unit._id, item_id=item._id) }}" class="d-flex gap-2 align-items-center">
+              <input class="form-control form-control-sm" type="number" min="0" step="1" style="max-width: 100px;" name="quantity" value="{{ item.quantity if item.quantity is not none else 1 }}">
+              <button class="btn btn-sm btn-outline-secondary" type="submit">Save</button>
+            </form>
+          </td>
+          <td>{{ item.createdAt.strftime('%Y-%m-%d %H:%M') if item.createdAt else '—' }}</td>
+          <td class="text-end">
+            <form method="POST" action="{{ url_for('dispatch.load_unit_item_delete', load_unit_id=load_unit._id, item_id=item._id) }}" class="d-inline">
+              <button class="btn btn-sm btn-outline-danger" type="submit">Remove</button>
+            </form>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <div class="card-body text-muted small">No membership items added yet.</div>
+  {% endif %}
+</div>
+{% endblock %}

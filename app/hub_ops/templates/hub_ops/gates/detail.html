@@ -1,0 +1,47 @@
+{% extends "base.html" %}
+{% block title %}{{ gate.gateCode }}{% endblock %}
+{% block content %}
+<div class="page-header d-flex justify-content-between align-items-center">
+  <div>
+    <h1 class="h4 mb-0 font-monospace">{{ gate.gateCode }}</h1>
+    <div class="small text-muted mt-1">{{ gate._facility.facilityCode if gate._facility else '—' }} | {{ gate.gateType }}</div>
+  </div>
+  <a class="btn btn-outline-primary" href="{{ url_for('hub_ops.gate_edit', gate_id=gate._id) }}">Edit Gate</a>
+</div>
+
+<div class="row g-4">
+  <div class="col-md-6">
+    <div class="card border-0 shadow-sm h-100">
+      <div class="card-header bg-white fw-semibold py-2 small">Gate Details</div>
+      <div class="card-body small">
+        <dl class="row mb-0">
+          <dt class="col-sm-5 text-muted fw-normal">Facility</dt><dd class="col-sm-7">{{ gate._facility.facilityCode if gate._facility else '—' }}</dd>
+          <dt class="col-sm-5 text-muted fw-normal">Status</dt><dd class="col-sm-7">{{ gate.status }}</dd>
+          <dt class="col-sm-5 text-muted fw-normal">Zone</dt><dd class="col-sm-7">{{ gate.zone or '—' }}</dd>
+          <dt class="col-sm-5 text-muted fw-normal">Sorter Feed</dt><dd class="col-sm-7">{{ 'Yes' if gate.supportsSorterFeed else 'No' }}</dd>
+          <dt class="col-sm-5 text-muted fw-normal">Active</dt><dd class="col-sm-7">{{ 'Yes' if gate.isActive else 'No' }}</dd>
+        </dl>
+      </div>
+    </div>
+  </div>
+  <div class="col-md-6">
+    <div class="card border-0 shadow-sm h-100">
+      <div class="card-header bg-white fw-semibold py-2 small">Current Active Assignments</div>
+      <div class="card-body small">
+        {% if gate._activeAssignments %}
+        <ul class="list-group list-group-flush">
+          {% for assignment in gate._activeAssignments %}
+          <li class="list-group-item px-0 d-flex justify-content-between align-items-center">
+            <span class="font-monospace">{{ assignment._trip.tripCode if assignment._trip else '—' }}</span>
+            <a class="btn btn-sm btn-outline-secondary" href="{{ url_for('hub_ops.gate_assignment_detail', assignment_id=assignment._id) }}">Open</a>
+          </li>
+          {% endfor %}
+        </ul>
+        {% else %}
+        <div class="text-muted">No active assignments.</div>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

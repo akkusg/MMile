@@ -1,0 +1,102 @@
+{% extends "base.html" %}
+{% block title %}Sort Plans{% endblock %}
+{% block content %}
+<div class="page-header d-flex justify-content-between align-items-center">
+  <div>
+    <h1 class="h4 mb-0"><i class="bi bi-diagram-3 me-2 text-primary"></i>Sort Plans</h1>
+    <div class="small text-muted mt-1">Sorter-aware planning sessions by facility and business date.</div>
+  </div>
+  <a class="btn btn-primary" href="{{ url_for('hub_ops.sort_plan_new') }}">New Sort Plan</a>
+</div>
+
+<div class="card border-0 shadow-sm mb-4">
+  <div class="card-body">
+    <form method="GET" action="{{ url_for('hub_ops.sort_plan_list') }}">
+      <div class="row g-3 align-items-end">
+        <div class="col-md-3">
+          <label class="form-label small" for="facilityId">Facility</label>
+          <select class="form-select form-select-sm" id="facilityId" name="facilityId">
+            <option value="">All facilities</option>
+            {% for facility in facilities %}
+            <option value="{{ facility._id }}" {% if filters.facilityId == facility._id | string %}selected{% endif %}>{{ facility.facilityCode }} - {{ facility.name }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="col-md-2">
+          <label class="form-label small" for="status">Status</label>
+          <select class="form-select form-select-sm" id="status" name="status">
+            <option value="">All</option>
+            {% for value in statuses %}
+            <option value="{{ value }}" {% if filters.status == value %}selected{% endif %}>{{ value }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="col-md-2">
+          <label class="form-label small" for="businessDate">Business Date</label>
+          <input class="form-control form-control-sm" type="date" id="businessDate" name="businessDate" value="{{ filters.businessDate }}">
+        </div>
+        <div class="col-md-2">
+          <label class="form-label small" for="sortBy">Sort By</label>
+          <select class="form-select form-select-sm" id="sortBy" name="sortBy">
+            <option value="businessDate" {% if sort_by == 'businessDate' %}selected{% endif %}>Business Date</option>
+            <option value="plannedStartAt" {% if sort_by == 'plannedStartAt' %}selected{% endif %}>Planned Start</option>
+            <option value="status" {% if sort_by == 'status' %}selected{% endif %}>Status</option>
+            <option value="createdAt" {% if sort_by == 'createdAt' %}selected{% endif %}>Created</option>
+          </select>
+        </div>
+        <div class="col-md-1">
+          <label class="form-label small" for="sortDir">Dir</label>
+          <select class="form-select form-select-sm" id="sortDir" name="sortDir">
+            <option value="asc" {% if sort_dir == 'asc' %}selected{% endif %}>Asc</option>
+            <option value="desc" {% if sort_dir == 'desc' %}selected{% endif %}>Desc</option>
+          </select>
+        </div>
+        <div class="col-md-2 d-flex gap-2">
+          <button class="btn btn-sm btn-primary" type="submit">Apply</button>
+          <a class="btn btn-sm btn-outline-secondary" href="{{ url_for('hub_ops.sort_plan_list') }}">Reset</a>
+        </div>
+      </div>
+    </form>
+  </div>
+</div>
+
+<div class="card border-0 shadow-sm">
+  <div class="table-responsive">
+    <table class="table table-sm align-middle mb-0">
+      <thead class="table-light">
+        <tr>
+          <th>Sort Plan Code</th>
+          <th>Facility</th>
+          <th>Business Date</th>
+          <th>Wave</th>
+          <th>Status</th>
+          <th>Planned Start</th>
+          <th>Planned End</th>
+          <th>Assignments</th>
+          <th class="text-end">Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for plan in plans %}
+        <tr>
+          <td class="font-monospace fw-semibold">{{ plan.sortPlanCode }}</td>
+          <td>{{ plan._facility.facilityCode if plan._facility else '—' }}</td>
+          <td>{{ plan.businessDate.strftime('%Y-%m-%d') if plan.businessDate else '—' }}</td>
+          <td>{{ plan.sortWaveCode or '—' }}</td>
+          <td><span class="badge text-bg-light">{{ plan.status }}</span></td>
+          <td>{{ plan.plannedStartAt.strftime('%Y-%m-%d %H:%M') if plan.plannedStartAt else '—' }}</td>
+          <td>{{ plan.plannedEndAt.strftime('%Y-%m-%d %H:%M') if plan.plannedEndAt else '—' }}</td>
+          <td>{{ plan._assignmentCount or 0 }}</td>
+          <td class="text-end d-flex justify-content-end gap-1">
+            <a class="btn btn-sm btn-outline-secondary" href="{{ url_for('hub_ops.sort_plan_detail', sort_plan_id=plan._id) }}">View</a>
+            <a class="btn btn-sm btn-outline-primary" href="{{ url_for('hub_ops.sort_plan_edit', sort_plan_id=plan._id) }}">Edit</a>
+          </td>
+        </tr>
+        {% else %}
+        <tr><td colspan="9" class="text-center text-muted py-4">No sort plans found.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

@@ -1,0 +1,152 @@
+{% extends "base.html" %}
+{% block title %}{{ 'Edit' if load_unit else 'New' }} Load Unit — Middle Mile{% endblock %}
+
+{% block content %}
+<div class="page-header d-flex justify-content-between align-items-center">
+  <div>
+    <h1 class="h4 mb-0"><i class="bi bi-boxes me-2 text-primary"></i>{{ 'Edit' if load_unit else 'Create' }} Load Unit</h1>
+    {% if load_unit %}<div class="small text-muted mt-1 font-monospace">{{ load_unit.loadUnitCode }}</div>{% endif %}
+  </div>
+  <a href="{{ url_for('dispatch.load_unit_list') }}" class="btn btn-outline-secondary btn-sm">Back to Load Units</a>
+</div>
+
+<div class="card border-0 shadow-sm">
+  <div class="card-body">
+    <form method="POST" action="{{ action_url }}">
+      <div class="row g-3">
+        <div class="col-md-4">
+          <label class="form-label" for="loadUnitCode">Load Unit Code <span class="text-danger">*</span></label>
+          <input id="loadUnitCode" name="loadUnitCode" class="form-control" required value="{{ form_data.loadUnitCode }}" maxlength="60">
+        </div>
+        <div class="col-md-4">
+          <label class="form-label" for="loadUnitType">Load Unit Type <span class="text-danger">*</span></label>
+          <select id="loadUnitType" name="loadUnitType" class="form-select" required>
+            {% for value in load_unit_types %}
+            <option value="{{ value }}" {% if form_data.loadUnitType == value %}selected{% endif %}>{{ value }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="col-md-4">
+          <label class="form-label" for="handlingMode">Handling Mode <span class="text-danger">*</span></label>
+          <select id="handlingMode" name="handlingMode" class="form-select" required>
+            {% for value in handling_modes %}
+            <option value="{{ value }}" {% if form_data.handlingMode == value %}selected{% endif %}>{{ value }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="col-md-4">
+          <label class="form-label" for="currentStatus">Current Status <span class="text-danger">*</span></label>
+          <select id="currentStatus" name="currentStatus" class="form-select" required>
+            {% for value in load_unit_statuses %}
+            <option value="{{ value }}" {% if form_data.currentStatus == value %}selected{% endif %}>{{ value }}</option>
+            {% endfor %}
+          </select>
+        </div>
+
+        <div class="col-md-4">
+          <label class="form-label" for="originFacilityId">Origin Facility <span class="text-danger">*</span></label>
+          <select id="originFacilityId" name="originFacilityId" class="form-select" required>
+            <option value="">Select origin</option>
+            {% for facility in facilities %}
+            <option value="{{ facility._id }}" {% if form_data.originFacilityId == facility._id | string %}selected{% endif %}>{{ facility.facilityCode }} — {{ facility.name }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="col-md-4">
+          <label class="form-label" for="destinationFacilityId">Destination Facility <span class="text-danger">*</span></label>
+          <select id="destinationFacilityId" name="destinationFacilityId" class="form-select" required>
+            <option value="">Select destination</option>
+            {% for facility in facilities %}
+            <option value="{{ facility._id }}" {% if form_data.destinationFacilityId == facility._id | string %}selected{% endif %}>{{ facility.facilityCode }} — {{ facility.name }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="col-md-4">
+          <label class="form-label" for="currentFacilityId">Current Facility</label>
+          <select id="currentFacilityId" name="currentFacilityId" class="form-select">
+            <option value="">Not set</option>
+            {% for facility in facilities %}
+            <option value="{{ facility._id }}" {% if form_data.currentFacilityId == facility._id | string %}selected{% endif %}>{{ facility.facilityCode }} — {{ facility.name }}</option>
+            {% endfor %}
+          </select>
+        </div>
+
+        <div class="col-md-6">
+          <label class="form-label" for="tripId">Associated Trip</label>
+          <select id="tripId" name="tripId" class="form-select">
+            <option value="">Unassigned</option>
+            {% for trip in trips %}
+            <option value="{{ trip._id }}" {% if form_data.tripId == trip._id | string %}selected{% endif %}>{{ trip.tripCode }} ({{ trip._originFacility.facilityCode if trip._originFacility else '—' }} → {{ trip._destinationFacility.facilityCode if trip._destinationFacility else '—' }})</option>
+            {% endfor %}
+          </select>
+          <div class="form-text">If assigned, origin and destination must match the selected trip.</div>
+        </div>
+        <div class="col-md-6">
+          <label class="form-label" for="parentLoadUnitId">Parent Load Unit</label>
+          <select id="parentLoadUnitId" name="parentLoadUnitId" class="form-select">
+            <option value="">No parent</option>
+            {% for unit in parent_load_units %}
+            <option value="{{ unit._id }}" {% if form_data.parentLoadUnitId == unit._id | string %}selected{% endif %}>{{ unit.loadUnitCode }} ({{ unit.loadUnitType }})</option>
+            {% endfor %}
+          </select>
+        </div>
+
+        <div class="col-md-4">
+          <label class="form-label" for="groupBarcode">Group Barcode</label>
+          <input id="groupBarcode" name="groupBarcode" class="form-control" value="{{ form_data.groupBarcode }}" maxlength="80">
+        </div>
+        <div class="col-md-4">
+          <label class="form-label" for="groupQrCode">Group QR Code</label>
+          <input id="groupQrCode" name="groupQrCode" class="form-control" value="{{ form_data.groupQrCode }}" maxlength="120">
+        </div>
+        <div class="col-md-2">
+          <label class="form-label" for="groupLabelStatus">Group Label Status</label>
+          <select id="groupLabelStatus" name="groupLabelStatus" class="form-select">
+            {% for value in group_label_statuses %}
+            <option value="{{ value }}" {% if form_data.groupLabelStatus == value %}selected{% endif %}>{{ value }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="col-md-2">
+          <label class="form-label" for="groupLabelPrintedAt">Label Printed At</label>
+          <input id="groupLabelPrintedAt" name="groupLabelPrintedAt" class="form-control" type="datetime-local" value="{{ form_data.groupLabelPrintedAt }}">
+        </div>
+
+        <div class="col-md-2">
+          <label class="form-label" for="parcelCount">Parcel Count</label>
+          <input id="parcelCount" name="parcelCount" class="form-control" type="number" min="0" step="1" value="{{ form_data.parcelCount }}">
+        </div>
+        <div class="col-md-2">
+          <label class="form-label" for="weightKg">Weight (kg)</label>
+          <input id="weightKg" name="weightKg" class="form-control" type="number" min="0" step="0.01" value="{{ form_data.weightKg }}">
+        </div>
+        <div class="col-md-2">
+          <label class="form-label" for="volumeM3">Volume (m3)</label>
+          <input id="volumeM3" name="volumeM3" class="form-control" type="number" min="0" step="0.001" value="{{ form_data.volumeM3 }}">
+        </div>
+
+        <div class="col-12">
+          <div class="form-check">
+            <input id="sealed" name="sealed" type="checkbox" class="form-check-input" {% if form_data.sealed %}checked{% endif %}>
+            <label class="form-check-label" for="sealed">Sealed</label>
+          </div>
+        </div>
+
+        <div class="col-12">
+          <label class="form-label" for="notes">Notes</label>
+          <textarea id="notes" name="notes" rows="3" class="form-control">{{ form_data.notes }}</textarea>
+        </div>
+      </div>
+
+      <div class="mt-4 d-flex gap-2">
+        <button type="submit" class="btn btn-primary">{{ 'Save Changes' if load_unit else 'Create Load Unit' }}</button>
+        {% if load_unit %}
+        <a href="{{ url_for('dispatch.load_unit_detail', load_unit_id=load_unit._id) }}" class="btn btn-outline-secondary">Cancel</a>
+        {% else %}
+        <a href="{{ url_for('dispatch.load_unit_list') }}" class="btn btn-outline-secondary">Cancel</a>
+        {% endif %}
+      </div>
+    </form>
+  </div>
+</div>
+{% endblock %}

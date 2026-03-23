@@ -5,9 +5,21 @@ from bson.errors import InvalidId
 
 from app.common.audit import log_audit
 from app.common.enums import (
+	ChuteAssignmentDestinationType,
+	ChuteAssignmentStatus,
+	ChuteStatus,
+	GateAssignmentStatus,
+	GateAssignmentType,
+	GateStatus,
+	GateType,
 	LiveExecutionStatus,
+	LoadCompletenessStatus,
+	ManifestClosureStatus,
 	ReconciliationDiscrepancyType,
 	ReconciliationStatus,
+	ServiceStrategy,
+	SortPlanStatus,
+	TripReadinessStatus,
 	TripState,
 )
 from app.common.utils import utcnow
@@ -31,6 +43,830 @@ AT_RISK_LIVE_STATUSES = {
 	LiveExecutionStatus.STOPPED_UNEXPECTEDLY.value,
 	LiveExecutionStatus.RECOVERY_IN_PROGRESS.value,
 }
+
+OUTBOUND_BOARD_STATUSES = {
+	TripState.PLANNED.value,
+	TripState.ASSIGNED.value,
+	TripState.LOADING.value,
+	TripState.LOADED.value,
+	TripState.READY_TO_DISPATCH.value,
+	TripState.DISPATCHED.value,
+}
+
+ASSIGNMENT_ACTIVE_STATUSES = {
+	GateAssignmentStatus.PLANNED.value,
+	GateAssignmentStatus.ACTIVE.value,
+}
+
+CHUTE_ASSIGNMENT_ACTIVE_STATUSES = {
+	ChuteAssignmentStatus.PLANNED.value,
+	ChuteAssignmentStatus.ACTIVE.value,
+}
+
+EXECUTION_CHECK_ITEM_DEFS = [
+	("VEHICLE_ASSIGNED", "Vehicle Assigned"),
+	("DRIVER_ASSIGNED", "Driver Assigned"),
+	("GATE_ASSIGNED", "Gate Assigned"),
+	("LOAD_COMPLETED", "Load Completed"),
+	("MANIFEST_CLOSED", "Manifest Closed"),
+	("SEAL_APPLIED", "Seal Applied"),
+	("DOCUMENTS_READY", "Documents Ready"),
+]
+
+EXECUTION_CHECK_IMMUTABLE_STATUSES = {
+	TripState.CANCELLED.value,
+	TripState.COMPLETED.value,
+	TripState.DISPATCHED.value,
+	TripState.IN_TRANSIT.value,
+	TripState.ARRIVED.value,
+	TripState.AWAITING_DOCK.value,
+	TripState.UNLOADING.value,
+}
+
+
+def list_sort_plans(
+	facility_id: str | None = None,
+	status: str | None = None,
+	business_date: str | None = None,
+	sort_by: str = "businessDate",
+	sort_dir: str = "desc",
+) -> list:
+	db = get_db()
+	_ensure_indexes(db)
+	query = {}
+	if facility_id:
+		try:
+			query["facilityId"] = ObjectId(facility_id)
+		except (InvalidId, TypeError):
+			return []
+	if status:
+		query["status"] = status
+	if business_date:
+		parsed = _parse_business_date(business_date)
+		if parsed is None:
+			return []
+		query["businessDate"] = parsed
+	sort_whitelist = {
+		"businessDate": "businessDate",
+		"plannedStartAt": "plannedStartAt",
+		"status": "status",
+		"createdAt": "createdAt",
+	}
+	sort_field = sort_whitelist.get(sort_by, "businessDate")
+	direction = 1 if str(sort_dir).lower() != "desc" else -1
+	plans = list(db.sort_plans.find(query).sort(sort_field, direction))
+	_attach_sort_plan_facilities(plans)
+	_attach_assignment_counts(plans)
+	return plans
+
+
+def get_sort_plan(sort_plan_id: str) -> dict | None:
+	db = get_db()
+	_ensure_indexes(db)
+	try:
+		sort_plan_oid = ObjectId(sort_plan_id)
+	except (InvalidId, TypeError):
+		return None
+	plan = db.sort_plans.find_one({"_id": sort_plan_oid})
+	if plan:
+		_attach_sort_plan_facilities([plan])
+		plan["_assignments"] = list_chute_assignments_for_sort_plan(sort_plan_id)
+	return plan
+
+
+def get_sort_plan_by_code(sort_plan_code: str) -> dict | None:
+	db = get_db()
+	_ensure_indexes(db)
+	return db.sort_plans.find_one({"sortPlanCode": sort_plan_code})
+
+
+def create_sort_plan(data: dict, user_id=None) -> str:
+	validated = _validate_sort_plan_data(data)
+	if get_sort_plan_by_code(validated["sortPlanCode"]):
+		raise ValidationError(f"Sort plan code '{validated['sortPlanCode']}' is already in use.")
+	now = utcnow()
+	doc = {
+		"sortPlanCode": validated["sortPlanCode"],
+		"facilityId": ObjectId(validated["facilityId"]),
+		"businessDate": validated["businessDate"],
+		"sortWaveCode": validated["sortWaveCode"],
+		"status": validated["status"],
+		"plannedStartAt": validated["plannedStartAt"],
+		"plannedEndAt": validated["plannedEndAt"],
+		"actualStartAt": validated["actualStartAt"],
+		"actualEndAt": validated["actualEndAt"],
+		"notes": validated["notes"],
+		"createdAt": now,
+		"updatedAt": now,
+	}
+	db = get_db()
+	_ensure_indexes(db)
+	result = db.sort_plans.insert_one(doc)
+	sort_plan_id = str(result.inserted_id)
+	log_audit(
+		action="sort_plan.created",
+		entity_type="SortPlan",
+		entity_id=sort_plan_id,
+		user_id=user_id,
+		details={"sortPlanCode": validated["sortPlanCode"], "facilityId": validated["facilityId"]},
+	)
+	return sort_plan_id
+
+
+def update_sort_plan(sort_plan_id: str, data: dict, user_id=None) -> None:
+	plan = get_sort_plan(sort_plan_id)
+	if plan is None:
+		raise ValidationError("Sort plan not found.")
+	validated = _validate_sort_plan_data(data)
+	existing = get_sort_plan_by_code(validated["sortPlanCode"])
+	if existing and str(existing["_id"]) != sort_plan_id:
+		raise ValidationError(f"Sort plan code '{validated['sortPlanCode']}' is already in use.")
+	db = get_db()
+	_ensure_indexes(db)
+	db.sort_plans.update_one(
+		{"_id": plan["_id"]},
+		{"$set": {
+			"sortPlanCode": validated["sortPlanCode"],
+			"facilityId": ObjectId(validated["facilityId"]),
+			"businessDate": validated["businessDate"],
+			"sortWaveCode": validated["sortWaveCode"],
+			"status": validated["status"],
+			"plannedStartAt": validated["plannedStartAt"],
+			"plannedEndAt": validated["plannedEndAt"],
+			"actualStartAt": validated["actualStartAt"],
+			"actualEndAt": validated["actualEndAt"],
+			"notes": validated["notes"],
+			"updatedAt": utcnow(),
+		}},
+	)
+	log_audit(
+		action="sort_plan.updated",
+		entity_type="SortPlan",
+		entity_id=sort_plan_id,
+		user_id=user_id,
+		details={"sortPlanCode": validated["sortPlanCode"], "facilityId": validated["facilityId"]},
+	)
+
+
+def list_chutes(
+	facility_id: str | None = None,
+	status: str | None = None,
+	is_active: bool | None = None,
+) -> list:
+	db = get_db()
+	_ensure_indexes(db)
+	query = {}
+	if facility_id:
+		try:
+			query["facilityId"] = ObjectId(facility_id)
+		except (InvalidId, TypeError):
+			return []
+	if status:
+		query["status"] = status
+	if is_active is not None:
+		query["isActive"] = bool(is_active)
+	chutes = list(db.chutes.find(query).sort([("facilityId", 1), ("chuteCode", 1)]))
+	_attach_chute_facilities(chutes)
+	return chutes
+
+
+def get_chute(chute_id: str) -> dict | None:
+	db = get_db()
+	_ensure_indexes(db)
+	try:
+		chute_oid = ObjectId(chute_id)
+	except (InvalidId, TypeError):
+		return None
+	chute = db.chutes.find_one({"_id": chute_oid})
+	if chute:
+		_attach_chute_facilities([chute])
+		chute["_activeAssignments"] = list_chute_assignments_for_chute(chute_id, statuses=[ChuteAssignmentStatus.ACTIVE.value])
+	return chute
+
+
+def get_chute_by_code_and_facility(chute_code: str, facility_id: str) -> dict | None:
+	db = get_db()
+	_ensure_indexes(db)
+	try:
+		facility_oid = ObjectId(facility_id)
+	except (InvalidId, TypeError):
+		return None
+	return db.chutes.find_one({"facilityId": facility_oid, "chuteCode": chute_code})
+
+
+def create_chute(data: dict, user_id=None) -> str:
+	validated = _validate_chute_data(data)
+	if get_chute_by_code_and_facility(validated["chuteCode"], validated["facilityId"]):
+		raise ValidationError(f"Chute code '{validated['chuteCode']}' is already in use for this facility.")
+	now = utcnow()
+	doc = {
+		"chuteCode": validated["chuteCode"],
+		"facilityId": ObjectId(validated["facilityId"]),
+		"sorterZone": validated["sorterZone"],
+		"sorterName": validated["sorterName"],
+		"status": validated["status"],
+		"maxCapacityPerHour": validated["maxCapacityPerHour"],
+		"isActive": validated["isActive"],
+		"createdAt": now,
+		"updatedAt": now,
+	}
+	db = get_db()
+	_ensure_indexes(db)
+	result = db.chutes.insert_one(doc)
+	chute_id = str(result.inserted_id)
+	log_audit(
+		action="chute.created",
+		entity_type="Chute",
+		entity_id=chute_id,
+		user_id=user_id,
+		details={"chuteCode": validated["chuteCode"], "facilityId": validated["facilityId"]},
+	)
+	return chute_id
+
+
+def update_chute(chute_id: str, data: dict, user_id=None) -> None:
+	chute = get_chute(chute_id)
+	if chute is None:
+		raise ValidationError("Chute not found.")
+	validated = _validate_chute_data(data)
+	existing = get_chute_by_code_and_facility(validated["chuteCode"], validated["facilityId"])
+	if existing and str(existing["_id"]) != chute_id:
+		raise ValidationError(f"Chute code '{validated['chuteCode']}' is already in use for this facility.")
+	db = get_db()
+	_ensure_indexes(db)
+	db.chutes.update_one(
+		{"_id": chute["_id"]},
+		{"$set": {
+			"chuteCode": validated["chuteCode"],
+			"facilityId": ObjectId(validated["facilityId"]),
+			"sorterZone": validated["sorterZone"],
+			"sorterName": validated["sorterName"],
+			"status": validated["status"],
+			"maxCapacityPerHour": validated["maxCapacityPerHour"],
+			"isActive": validated["isActive"],
+			"updatedAt": utcnow(),
+		}},
+	)
+	log_audit(
+		action="chute.updated",
+		entity_type="Chute",
+		entity_id=chute_id,
+		user_id=user_id,
+		details={"chuteCode": validated["chuteCode"], "facilityId": validated["facilityId"]},
+	)
+
+
+def list_chute_assignments_for_sort_plan(sort_plan_id: str) -> list:
+	db = get_db()
+	_ensure_indexes(db)
+	try:
+		sort_plan_oid = ObjectId(sort_plan_id)
+	except (InvalidId, TypeError):
+		return []
+	assignments = list(db.chute_assignments.find({"sortPlanId": sort_plan_oid}).sort([("priority", -1), ("createdAt", 1)]))
+	_attach_chute_assignments(assignments)
+	return assignments
+
+
+def list_chute_assignments_for_chute(chute_id: str, statuses: list[str] | None = None) -> list:
+	db = get_db()
+	_ensure_indexes(db)
+	try:
+		chute_oid = ObjectId(chute_id)
+	except (InvalidId, TypeError):
+		return []
+	query = {"chuteId": chute_oid}
+	if statuses:
+		query["status"] = {"$in": statuses}
+	assignments = list(db.chute_assignments.find(query).sort([("priority", -1), ("createdAt", 1)]))
+	_attach_chute_assignments(assignments)
+	return assignments
+
+
+def get_chute_assignment(assignment_id: str) -> dict | None:
+	db = get_db()
+	_ensure_indexes(db)
+	try:
+		assignment_oid = ObjectId(assignment_id)
+	except (InvalidId, TypeError):
+		return None
+	assignment = db.chute_assignments.find_one({"_id": assignment_oid})
+	if assignment:
+		_attach_chute_assignments([assignment])
+	return assignment
+
+
+def create_chute_assignment(data: dict, user_id=None) -> str:
+	validated = _validate_chute_assignment_data(data)
+	now = utcnow()
+	doc = {
+		"sortPlanId": ObjectId(validated["sortPlanId"]),
+		"chuteId": ObjectId(validated["chuteId"]),
+		"sortDestinationType": validated["sortDestinationType"],
+		"sortDestinationRefId": validated["sortDestinationRefId"],
+		"sortDestinationLabel": validated["sortDestinationLabel"],
+		"serviceStrategy": validated["serviceStrategy"],
+		"plannedVolume": validated["plannedVolume"],
+		"actualVolume": validated["actualVolume"],
+		"priority": validated["priority"],
+		"status": validated["status"],
+		"notes": validated["notes"],
+		"createdAt": now,
+		"updatedAt": now,
+	}
+	db = get_db()
+	_ensure_indexes(db)
+	result = db.chute_assignments.insert_one(doc)
+	assignment_id = str(result.inserted_id)
+	log_audit(
+		action="chute_assignment.created",
+		entity_type="ChuteAssignment",
+		entity_id=assignment_id,
+		user_id=user_id,
+		details={
+			"sortPlanId": validated["sortPlanId"],
+			"chuteId": validated["chuteId"],
+			"sortDestinationType": validated["sortDestinationType"],
+			"status": validated["status"],
+		},
+	)
+	return assignment_id
+
+
+def update_chute_assignment(assignment_id: str, data: dict, user_id=None) -> None:
+	assignment = get_chute_assignment(assignment_id)
+	if assignment is None:
+		raise ValidationError("Chute assignment not found.")
+	validated = _validate_chute_assignment_data(data, current_assignment_id=assignment_id)
+	db = get_db()
+	_ensure_indexes(db)
+	db.chute_assignments.update_one(
+		{"_id": assignment["_id"]},
+		{"$set": {
+			"sortPlanId": ObjectId(validated["sortPlanId"]),
+			"chuteId": ObjectId(validated["chuteId"]),
+			"sortDestinationType": validated["sortDestinationType"],
+			"sortDestinationRefId": validated["sortDestinationRefId"],
+			"sortDestinationLabel": validated["sortDestinationLabel"],
+			"serviceStrategy": validated["serviceStrategy"],
+			"plannedVolume": validated["plannedVolume"],
+			"actualVolume": validated["actualVolume"],
+			"priority": validated["priority"],
+			"status": validated["status"],
+			"notes": validated["notes"],
+			"updatedAt": utcnow(),
+		}},
+	)
+	log_audit(
+		action="chute_assignment.updated",
+		entity_type="ChuteAssignment",
+		entity_id=assignment_id,
+		user_id=user_id,
+		details={
+			"sortPlanId": validated["sortPlanId"],
+			"chuteId": validated["chuteId"],
+			"sortDestinationType": validated["sortDestinationType"],
+			"status": validated["status"],
+		},
+	)
+
+
+def list_gates(
+	facility_id: str | None = None,
+	gate_type: str | None = None,
+	status: str | None = None,
+	show_inactive: bool = False,
+) -> list:
+	db = get_db()
+	_ensure_indexes(db)
+	query = {} if show_inactive else {"isActive": True}
+	if facility_id:
+		try:
+			query["facilityId"] = ObjectId(facility_id)
+		except (InvalidId, TypeError):
+			return []
+	if gate_type:
+		query["gateType"] = gate_type
+	if status:
+		query["status"] = status
+	gates = list(db.gates.find(query).sort([("facilityId", 1), ("gateCode", 1)]))
+	_attach_gate_facilities(gates)
+	return gates
+
+
+def get_gate(gate_id: str) -> dict | None:
+	db = get_db()
+	_ensure_indexes(db)
+	try:
+		gate_oid = ObjectId(gate_id)
+	except (InvalidId, TypeError):
+		return None
+	gate = db.gates.find_one({"_id": gate_oid})
+	if gate:
+		_attach_gate_facilities([gate])
+		gate["_activeAssignments"] = list_gate_assignments_for_gate(gate_id, statuses=[GateAssignmentStatus.ACTIVE.value])
+	return gate
+
+
+def get_gate_by_code_and_facility(gate_code: str, facility_id: str) -> dict | None:
+	db = get_db()
+	_ensure_indexes(db)
+	try:
+		facility_oid = ObjectId(facility_id)
+	except (InvalidId, TypeError):
+		return None
+	return db.gates.find_one({"facilityId": facility_oid, "gateCode": gate_code})
+
+
+def create_gate(data: dict, user_id=None) -> str:
+	validated = _validate_gate_data(data)
+	if get_gate_by_code_and_facility(validated["gateCode"], validated["facilityId"]):
+		raise ValidationError(f"Gate code '{validated['gateCode']}' is already in use for this facility.")
+
+	now = utcnow()
+	doc = {
+		"gateCode": validated["gateCode"],
+		"facilityId": ObjectId(validated["facilityId"]),
+		"gateType": validated["gateType"],
+		"zone": validated["zone"],
+		"status": validated["status"],
+		"supportsSorterFeed": validated["supportsSorterFeed"],
+		"isActive": validated["isActive"],
+		"createdAt": now,
+		"updatedAt": now,
+	}
+	db = get_db()
+	_ensure_indexes(db)
+	result = db.gates.insert_one(doc)
+	gate_id = str(result.inserted_id)
+	log_audit(
+		action="gate.created",
+		entity_type="Gate",
+		entity_id=gate_id,
+		user_id=user_id,
+		details={"gateCode": validated["gateCode"], "facilityId": validated["facilityId"]},
+	)
+	return gate_id
+
+
+def update_gate(gate_id: str, data: dict, user_id=None) -> None:
+	gate = get_gate(gate_id)
+	if gate is None:
+		raise ValidationError("Gate not found.")
+	validated = _validate_gate_data(data)
+	existing = get_gate_by_code_and_facility(validated["gateCode"], validated["facilityId"])
+	if existing and str(existing["_id"]) != gate_id:
+		raise ValidationError(f"Gate code '{validated['gateCode']}' is already in use for this facility.")
+
+	db = get_db()
+	_ensure_indexes(db)
+	db.gates.update_one(
+		{"_id": gate["_id"]},
+		{"$set": {
+			"gateCode": validated["gateCode"],
+			"facilityId": ObjectId(validated["facilityId"]),
+			"gateType": validated["gateType"],
+			"zone": validated["zone"],
+			"status": validated["status"],
+			"supportsSorterFeed": validated["supportsSorterFeed"],
+			"isActive": validated["isActive"],
+			"updatedAt": utcnow(),
+		}},
+	)
+	log_audit(
+		action="gate.updated",
+		entity_type="Gate",
+		entity_id=gate_id,
+		user_id=user_id,
+		details={"gateCode": validated["gateCode"], "facilityId": validated["facilityId"]},
+	)
+
+
+def list_outbound_trips(
+	origin_facility_id: str | None = None,
+	destination_facility_id: str | None = None,
+	status: str | None = None,
+	live_execution_status: str | None = None,
+	gate_filter: str | None = None,
+	sort_by: str = "plannedDepartureAt",
+	sort_dir: str = "asc",
+) -> list:
+	db = get_db()
+	_ensure_indexes(db)
+	query = {"status": {"$in": list(OUTBOUND_BOARD_STATUSES)}}
+	if origin_facility_id:
+		try:
+			query["originFacilityId"] = ObjectId(origin_facility_id)
+		except (InvalidId, TypeError):
+			return []
+	if destination_facility_id:
+		try:
+			query["destinationFacilityId"] = ObjectId(destination_facility_id)
+		except (InvalidId, TypeError):
+			return []
+	if status:
+		query["status"] = status
+	if live_execution_status:
+		query["liveExecutionStatus"] = live_execution_status
+
+	sort_whitelist = {
+		"plannedDepartureAt": "plannedDepartureAt",
+		"status": "status",
+		"createdAt": "createdAt",
+	}
+	sort_field = sort_whitelist.get(sort_by, "plannedDepartureAt")
+	direction = 1 if str(sort_dir).lower() != "desc" else -1
+	trips = list(db.trips.find(query).sort(sort_field, direction))
+	dispatch_svc._attach_refs(trips)
+	_attach_outbound_assignments(trips)
+	attach_trip_execution_checks(trips)
+	if gate_filter == "assigned":
+		trips = [trip for trip in trips if trip.get("_outboundGateAssignment")]
+	elif gate_filter == "unassigned":
+		trips = [trip for trip in trips if not trip.get("_outboundGateAssignment")]
+	return trips
+
+
+def get_outbound_summary() -> dict:
+	trips = list_outbound_trips()
+	summary = {
+		"total_outbound_trips": len(trips),
+		"ready_to_dispatch": 0,
+		"without_outbound_gate": 0,
+		"active_gate_assignments": 0,
+		"ready_for_dispatch": 0,
+		"blocked_readiness": 0,
+		"manifest_not_closed": 0,
+		"incomplete_load": 0,
+	}
+	for trip in trips:
+		assignment = trip.get("_outboundGateAssignment")
+		execution_check = trip.get("_executionCheck") or {}
+		if trip.get("status") == TripState.READY_TO_DISPATCH.value:
+			summary["ready_to_dispatch"] += 1
+		if not assignment:
+			summary["without_outbound_gate"] += 1
+		if assignment and assignment.get("status") == GateAssignmentStatus.ACTIVE.value:
+			summary["active_gate_assignments"] += 1
+		if execution_check.get("readinessStatus") == TripReadinessStatus.READY_FOR_DISPATCH.value:
+			summary["ready_for_dispatch"] += 1
+		if execution_check.get("readinessStatus") == TripReadinessStatus.BLOCKED.value:
+			summary["blocked_readiness"] += 1
+		if execution_check.get("manifestClosureStatus") != ManifestClosureStatus.CLOSED.value:
+			summary["manifest_not_closed"] += 1
+		if execution_check.get("loadCompletenessStatus") != LoadCompletenessStatus.COMPLETE.value:
+			summary["incomplete_load"] += 1
+	return summary
+
+
+def get_gate_assignment(assignment_id: str) -> dict | None:
+	db = get_db()
+	_ensure_indexes(db)
+	try:
+		assignment_oid = ObjectId(assignment_id)
+	except (InvalidId, TypeError):
+		return None
+	assignment = db.gate_assignments.find_one({"_id": assignment_oid})
+	if assignment:
+		_attach_assignments([assignment])
+	return assignment
+
+
+def get_outbound_gate_assignment_for_trip(trip_id: str) -> dict | None:
+	db = get_db()
+	_ensure_indexes(db)
+	try:
+		trip_oid = ObjectId(trip_id)
+	except (InvalidId, TypeError):
+		return None
+	assignment = db.gate_assignments.find_one(
+		{
+			"tripId": trip_oid,
+			"assignmentType": GateAssignmentType.OUTBOUND.value,
+			"status": {"$in": list(ASSIGNMENT_ACTIVE_STATUSES)},
+		},
+		sort=[("plannedStartAt", 1), ("createdAt", -1)],
+	)
+	if assignment:
+		_attach_assignments([assignment])
+	return assignment
+
+
+def list_gate_assignments_for_gate(gate_id: str, statuses: list[str] | None = None) -> list:
+	db = get_db()
+	_ensure_indexes(db)
+	try:
+		gate_oid = ObjectId(gate_id)
+	except (InvalidId, TypeError):
+		return []
+	query = {"gateId": gate_oid}
+	if statuses:
+		query["status"] = {"$in": statuses}
+	assignments = list(db.gate_assignments.find(query).sort("plannedStartAt", 1))
+	_attach_assignments(assignments)
+	return assignments
+
+
+def create_gate_assignment(data: dict, user_id=None) -> str:
+	validated = _validate_gate_assignment_data(data)
+	now = utcnow()
+	doc = {
+		"tripId": ObjectId(validated["tripId"]),
+		"gateId": ObjectId(validated["gateId"]),
+		"assignmentType": validated["assignmentType"],
+		"plannedStartAt": validated["plannedStartAt"],
+		"plannedEndAt": validated["plannedEndAt"],
+		"actualStartAt": validated["actualStartAt"],
+		"actualEndAt": validated["actualEndAt"],
+		"status": validated["status"],
+		"notes": validated["notes"],
+		"createdAt": now,
+		"updatedAt": now,
+	}
+	db = get_db()
+	_ensure_indexes(db)
+	result = db.gate_assignments.insert_one(doc)
+	assignment_id = str(result.inserted_id)
+	log_audit(
+		action="gate_assignment.created",
+		entity_type="GateAssignment",
+		entity_id=assignment_id,
+		user_id=user_id,
+		details={
+			"tripId": validated["tripId"],
+			"gateId": validated["gateId"],
+			"assignmentType": validated["assignmentType"],
+			"status": validated["status"],
+		},
+	)
+	return assignment_id
+
+
+def update_gate_assignment(assignment_id: str, data: dict, user_id=None) -> None:
+	assignment = get_gate_assignment(assignment_id)
+	if assignment is None:
+		raise ValidationError("Gate assignment not found.")
+	validated = _validate_gate_assignment_data(data, current_assignment_id=assignment_id)
+	db = get_db()
+	_ensure_indexes(db)
+	db.gate_assignments.update_one(
+		{"_id": assignment["_id"]},
+		{"$set": {
+			"tripId": ObjectId(validated["tripId"]),
+			"gateId": ObjectId(validated["gateId"]),
+			"assignmentType": validated["assignmentType"],
+			"plannedStartAt": validated["plannedStartAt"],
+			"plannedEndAt": validated["plannedEndAt"],
+			"actualStartAt": validated["actualStartAt"],
+			"actualEndAt": validated["actualEndAt"],
+			"status": validated["status"],
+			"notes": validated["notes"],
+			"updatedAt": utcnow(),
+		}},
+	)
+	log_audit(
+		action="gate_assignment.updated",
+		entity_type="GateAssignment",
+		entity_id=assignment_id,
+		user_id=user_id,
+		details={
+			"tripId": validated["tripId"],
+			"gateId": validated["gateId"],
+			"assignmentType": validated["assignmentType"],
+			"status": validated["status"],
+		},
+	)
+
+
+def get_trip_execution_check(trip_id: str, build_default: bool = False) -> dict | None:
+	db = get_db()
+	_ensure_indexes(db)
+	try:
+		trip_oid = ObjectId(trip_id)
+	except (InvalidId, TypeError):
+		return None
+	check = db.trip_execution_checks.find_one({"tripId": trip_oid})
+	if check:
+		_attach_trip_execution_meta([check])
+		return check
+	if not build_default:
+		return None
+	trip = dispatch_svc.get_trip(trip_id)
+	if trip is None:
+		return None
+	default = _build_default_execution_check(trip)
+	_attach_trip_execution_meta([default])
+	return default
+
+
+def can_edit_trip_execution_check(trip_status: str) -> bool:
+	return trip_status not in EXECUTION_CHECK_IMMUTABLE_STATUSES
+
+
+def upsert_trip_execution_check(trip_id: str, data: dict, user_id=None) -> str:
+	trip = dispatch_svc.get_trip(trip_id)
+	if trip is None:
+		raise ValidationError("Trip not found.")
+
+	db = get_db()
+	_ensure_indexes(db)
+	existing = get_trip_execution_check(trip_id)
+	locked = not can_edit_trip_execution_check(trip.get("status"))
+
+	if locked:
+		if existing:
+			doc = {
+				"tripId": existing.get("tripId", trip.get("_id")),
+				"readinessStatus": existing.get("readinessStatus", TripReadinessStatus.NOT_READY.value),
+				"checkItems": existing.get("checkItems") or _default_check_items(),
+				"manifestClosureStatus": existing.get("manifestClosureStatus", ManifestClosureStatus.NOT_STARTED.value),
+				"loadCompletenessStatus": existing.get("loadCompletenessStatus", LoadCompletenessStatus.NOT_STARTED.value),
+				"vehicleReady": bool(existing.get("vehicleReady")),
+				"driverReady": bool(existing.get("driverReady")),
+				"gateReady": bool(existing.get("gateReady")),
+				"documentsReady": bool(existing.get("documentsReady")),
+				"sealApplied": bool(existing.get("sealApplied")),
+				"notes": (data.get("notes") or "").strip() or None,
+				"checkedBy": (existing.get("checkedBy") or "").strip() or None,
+				"checkedAt": existing.get("checkedAt"),
+			}
+		else:
+			doc = _build_default_execution_check(trip)
+			doc["notes"] = (data.get("notes") or "").strip() or None
+	else:
+		doc = _validate_trip_execution_check_data(trip, data)
+
+	readiness_status, reasons = _derive_trip_readiness_status(doc)
+	doc["readinessStatus"] = readiness_status
+	doc["readinessReasons"] = reasons
+	now = utcnow()
+	doc["updatedAt"] = now
+
+	if existing is None:
+		doc["createdAt"] = now
+		result = db.trip_execution_checks.insert_one(doc)
+		entity_id = str(result.inserted_id)
+		action = "trip_execution_check.created"
+	else:
+		db.trip_execution_checks.update_one({"_id": existing["_id"]}, {"$set": doc})
+		entity_id = str(existing["_id"])
+		action = "trip_execution_check.updated"
+
+	log_audit(
+		action=action,
+		entity_type="TripExecutionCheck",
+		entity_id=entity_id,
+		user_id=user_id,
+		details={
+			"tripId": trip_id,
+			"tripCode": trip.get("tripCode"),
+			"readinessStatus": doc.get("readinessStatus"),
+			"manifestClosureStatus": doc.get("manifestClosureStatus"),
+			"loadCompletenessStatus": doc.get("loadCompletenessStatus"),
+		},
+	)
+	return entity_id
+
+
+def attach_trip_execution_checks(trips: list) -> None:
+	if not trips:
+		return
+	db = get_db()
+	_ensure_indexes(db)
+	trip_ids = [trip.get("_id") for trip in trips if trip.get("_id")]
+	checks = list(db.trip_execution_checks.find({"tripId": {"$in": trip_ids}})) if trip_ids else []
+	_attach_trip_execution_meta(checks)
+	check_map = {check.get("tripId"): check for check in checks}
+	for trip in trips:
+		check = check_map.get(trip.get("_id"))
+		if not check:
+			check = _build_default_execution_check(trip)
+			readiness_status, reasons = _derive_trip_readiness_status(check)
+			check["readinessStatus"] = readiness_status
+			check["readinessReasons"] = reasons
+			_attach_trip_execution_meta([check])
+		trip["_executionCheck"] = check
+
+
+def get_execution_check_form_data(trip: dict, execution_check: dict | None) -> dict:
+	check = execution_check or _build_default_execution_check(trip)
+	check_items = check.get("checkItems") or _default_check_items()
+	item_map = {item.get("code"): item for item in check_items}
+	form_data = {
+		"manifestClosureStatus": check.get("manifestClosureStatus", ManifestClosureStatus.NOT_STARTED.value),
+		"loadCompletenessStatus": check.get("loadCompletenessStatus", LoadCompletenessStatus.NOT_STARTED.value),
+		"vehicleReady": bool(check.get("vehicleReady")),
+		"driverReady": bool(check.get("driverReady")),
+		"gateReady": bool(check.get("gateReady")),
+		"documentsReady": bool(check.get("documentsReady")),
+		"sealApplied": bool(check.get("sealApplied")),
+		"notes": check.get("notes") or "",
+	}
+	for code, _label in EXECUTION_CHECK_ITEM_DEFS:
+		item = item_map.get(code) or {}
+		form_data[f"check_{code}"] = item.get("status") == "DONE"
+		form_data[f"checkNote_{code}"] = item.get("notes") or ""
+	return form_data
 
 
 def list_inbound_trips(
@@ -229,6 +1065,175 @@ def _attach_reconciliations(trips: list) -> None:
 		trip["_reconciliation"] = reconciliations.get(trip.get("_id"))
 
 
+def _attach_outbound_assignments(trips: list) -> None:
+	if not trips:
+		return
+	db = get_db()
+	_ensure_indexes(db)
+	trip_ids = [trip.get("_id") for trip in trips if trip.get("_id")]
+	assignments = list(
+		db.gate_assignments.find(
+			{
+				"tripId": {"$in": trip_ids},
+				"assignmentType": GateAssignmentType.OUTBOUND.value,
+				"status": {"$in": list(ASSIGNMENT_ACTIVE_STATUSES)},
+			}
+		).sort([("tripId", 1), ("plannedStartAt", 1), ("createdAt", -1)])
+	)
+	_attach_assignments(assignments)
+	assignment_map = {}
+	for assignment in assignments:
+		trip_id = assignment.get("tripId")
+		if trip_id not in assignment_map:
+			assignment_map[trip_id] = assignment
+	for trip in trips:
+		trip["_outboundGateAssignment"] = assignment_map.get(trip.get("_id"))
+
+
+def _attach_assignments(assignments: list) -> None:
+	if not assignments:
+		return
+	db = get_db()
+	trip_ids = {assignment.get("tripId") for assignment in assignments if assignment.get("tripId")}
+	gate_ids = {assignment.get("gateId") for assignment in assignments if assignment.get("gateId")}
+	trips = {
+		trip["_id"]: trip
+		for trip in db.trips.find({"_id": {"$in": list(trip_ids)}}, {"tripCode": 1, "originFacilityId": 1, "destinationFacilityId": 1, "status": 1})
+	} if trip_ids else {}
+	gates = {
+		gate["_id"]: gate
+		for gate in db.gates.find({"_id": {"$in": list(gate_ids)}})
+	} if gate_ids else {}
+	if gates:
+		_attach_gate_facilities(list(gates.values()))
+	for assignment in assignments:
+		assignment["_trip"] = trips.get(assignment.get("tripId"))
+		assignment["_gate"] = gates.get(assignment.get("gateId"))
+
+
+def _attach_trip_execution_meta(checks: list) -> None:
+	if not checks:
+		return
+	for check in checks:
+		readiness_status, reasons = _derive_trip_readiness_status(check)
+		check["_readinessReasons"] = reasons
+		check.setdefault("readinessStatus", readiness_status)
+
+
+def _build_default_execution_check(trip: dict) -> dict:
+	gate_assignment = get_outbound_gate_assignment_for_trip(str(trip.get("_id")))
+	default = {
+		"tripId": trip.get("_id"),
+		"readinessStatus": TripReadinessStatus.NOT_READY.value,
+		"checkItems": _default_check_items(),
+		"manifestClosureStatus": ManifestClosureStatus.NOT_STARTED.value,
+		"loadCompletenessStatus": LoadCompletenessStatus.NOT_STARTED.value,
+		"vehicleReady": bool(trip.get("assignedVehicleCode")),
+		"driverReady": bool(trip.get("driverName")),
+		"gateReady": bool(gate_assignment),
+		"documentsReady": False,
+		"sealApplied": False,
+		"notes": None,
+		"checkedBy": None,
+		"checkedAt": None,
+	}
+	readiness_status, reasons = _derive_trip_readiness_status(default)
+	default["readinessStatus"] = readiness_status
+	default["_readinessReasons"] = reasons
+	return default
+
+
+def _default_check_items() -> list:
+	items = []
+	for code, label in EXECUTION_CHECK_ITEM_DEFS:
+		items.append({"code": code, "label": label, "status": "PENDING", "notes": None})
+	return items
+
+
+def _validate_trip_execution_check_data(trip: dict, data: dict) -> dict:
+	manifest_status = (data.get("manifestClosureStatus") or "").strip().upper()
+	load_status = (data.get("loadCompletenessStatus") or "").strip().upper()
+	if manifest_status not in {value.value for value in ManifestClosureStatus}:
+		raise ValidationError("Invalid manifestClosureStatus.")
+	if load_status not in {value.value for value in LoadCompletenessStatus}:
+		raise ValidationError("Invalid loadCompletenessStatus.")
+
+	check_items = _normalize_check_items(data)
+	doc = {
+		"tripId": trip.get("_id"),
+		"readinessStatus": TripReadinessStatus.NOT_READY.value,
+		"checkItems": check_items,
+		"manifestClosureStatus": manifest_status,
+		"loadCompletenessStatus": load_status,
+		"vehicleReady": _parse_bool(data.get("vehicleReady")),
+		"driverReady": _parse_bool(data.get("driverReady")),
+		"gateReady": _parse_bool(data.get("gateReady")),
+		"documentsReady": _parse_bool(data.get("documentsReady")),
+		"sealApplied": _parse_bool(data.get("sealApplied")),
+		"notes": (data.get("notes") or "").strip() or None,
+		"checkedBy": (data.get("checkedBy") or "").strip() or None,
+		"checkedAt": utcnow(),
+	}
+	return doc
+
+
+def _normalize_check_items(data: dict) -> list:
+	items = []
+	for code, label in EXECUTION_CHECK_ITEM_DEFS:
+		is_done = _parse_bool(data.get(f"check_{code}"))
+		items.append(
+			{
+				"code": code,
+				"label": label,
+				"status": "DONE" if is_done else "PENDING",
+				"notes": (data.get(f"checkNote_{code}") or "").strip() or None,
+			}
+		)
+	return items
+
+
+def _derive_trip_readiness_status(check: dict) -> tuple[str, list[str]]:
+	reasons = []
+	if not check.get("vehicleReady"):
+		reasons.append("Vehicle not ready")
+	if not check.get("driverReady"):
+		reasons.append("Driver not ready")
+	if not check.get("gateReady"):
+		reasons.append("Gate not ready")
+	if check.get("manifestClosureStatus") != ManifestClosureStatus.CLOSED.value:
+		reasons.append("Manifest not closed")
+	if check.get("loadCompletenessStatus") != LoadCompletenessStatus.COMPLETE.value:
+		reasons.append("Load not complete")
+	if check.get("loadCompletenessStatus") == LoadCompletenessStatus.DISCREPANCY.value:
+		reasons.append("Load discrepancy")
+
+	if check.get("loadCompletenessStatus") == LoadCompletenessStatus.DISCREPANCY.value:
+		return TripReadinessStatus.BLOCKED.value, reasons
+	if not reasons:
+		return TripReadinessStatus.READY_FOR_DISPATCH.value, []
+	if any(
+		[
+			check.get("vehicleReady"),
+			check.get("driverReady"),
+			check.get("gateReady"),
+			check.get("documentsReady"),
+			check.get("sealApplied"),
+			check.get("manifestClosureStatus") != ManifestClosureStatus.NOT_STARTED.value,
+			check.get("loadCompletenessStatus") != LoadCompletenessStatus.NOT_STARTED.value,
+		]
+	):
+		return TripReadinessStatus.PARTIALLY_READY.value, reasons
+	return TripReadinessStatus.NOT_READY.value, reasons
+
+
+def _parse_bool(value) -> bool:
+	if isinstance(value, bool):
+		return value
+	if value is None:
+		return False
+	return str(value).strip().lower() in {"1", "true", "yes", "on"}
+
+
 def _get_receiving_actions(trip: dict) -> list[str]:
 	status = trip.get("status")
 	actions = []
@@ -279,3 +1284,481 @@ def _compute_discrepancy(expected_load_units, actual_load_units, expected_parcel
 
 def _ensure_indexes(db):
 	models.ensure_indexes(db)
+
+
+def _attach_gate_facilities(gates: list) -> None:
+	if not gates:
+		return
+	db = get_db()
+	facility_ids = {gate.get("facilityId") for gate in gates if gate.get("facilityId")}
+	facilities = {
+		facility["_id"]: facility
+		for facility in db.facilities.find({"_id": {"$in": list(facility_ids)}}, {"facilityCode": 1, "name": 1, "city": 1})
+	} if facility_ids else {}
+	for gate in gates:
+		gate["_facility"] = facilities.get(gate.get("facilityId"))
+
+
+def _attach_sort_plan_facilities(plans: list) -> None:
+	if not plans:
+		return
+	db = get_db()
+	facility_ids = {plan.get("facilityId") for plan in plans if plan.get("facilityId")}
+	facilities = {
+		facility["_id"]: facility
+		for facility in db.facilities.find({"_id": {"$in": list(facility_ids)}}, {"facilityCode": 1, "name": 1, "city": 1})
+	} if facility_ids else {}
+	for plan in plans:
+		plan["_facility"] = facilities.get(plan.get("facilityId"))
+
+
+def _attach_assignment_counts(plans: list) -> None:
+	if not plans:
+		return
+	db = get_db()
+	plan_ids = [plan.get("_id") for plan in plans if plan.get("_id")]
+	pipeline = [
+		{"$match": {"sortPlanId": {"$in": plan_ids}}},
+		{"$group": {"_id": "$sortPlanId", "count": {"$sum": 1}}},
+	]
+	counts = {row["_id"]: row["count"] for row in db.chute_assignments.aggregate(pipeline)} if plan_ids else {}
+	for plan in plans:
+		plan["_assignmentCount"] = counts.get(plan.get("_id"), 0)
+
+
+def _attach_chute_facilities(chutes: list) -> None:
+	if not chutes:
+		return
+	db = get_db()
+	facility_ids = {chute.get("facilityId") for chute in chutes if chute.get("facilityId")}
+	facilities = {
+		facility["_id"]: facility
+		for facility in db.facilities.find({"_id": {"$in": list(facility_ids)}}, {"facilityCode": 1, "name": 1, "city": 1})
+	} if facility_ids else {}
+	for chute in chutes:
+		chute["_facility"] = facilities.get(chute.get("facilityId"))
+
+
+def _attach_chute_assignments(assignments: list) -> None:
+	if not assignments:
+		return
+	db = get_db()
+	sort_plan_ids = {assignment.get("sortPlanId") for assignment in assignments if assignment.get("sortPlanId")}
+	chute_ids = {assignment.get("chuteId") for assignment in assignments if assignment.get("chuteId")}
+	plans = {
+		plan["_id"]: plan
+		for plan in db.sort_plans.find({"_id": {"$in": list(sort_plan_ids)}}, {"sortPlanCode": 1, "facilityId": 1, "businessDate": 1, "status": 1})
+	} if sort_plan_ids else {}
+	chutes = {
+		chute["_id"]: chute
+		for chute in db.chutes.find({"_id": {"$in": list(chute_ids)}})
+	} if chute_ids else {}
+	if plans:
+		_attach_sort_plan_facilities(list(plans.values()))
+	if chutes:
+		_attach_chute_facilities(list(chutes.values()))
+
+	facility_ref_ids = set()
+	lane_ref_ids = set()
+	trip_ref_ids = set()
+	for assignment in assignments:
+		ref_id = assignment.get("sortDestinationRefId")
+		if not ref_id:
+			continue
+		destination_type = assignment.get("sortDestinationType")
+		try:
+			oid = ObjectId(ref_id)
+		except (InvalidId, TypeError):
+			continue
+		if destination_type == ChuteAssignmentDestinationType.FACILITY.value:
+			facility_ref_ids.add(oid)
+		elif destination_type == ChuteAssignmentDestinationType.LANE.value:
+			lane_ref_ids.add(oid)
+		elif destination_type == ChuteAssignmentDestinationType.TRIP.value:
+			trip_ref_ids.add(oid)
+
+	facility_map = {
+		item["_id"]: item
+		for item in db.facilities.find({"_id": {"$in": list(facility_ref_ids)}}, {"facilityCode": 1, "name": 1})
+	} if facility_ref_ids else {}
+	lane_map = {
+		item["_id"]: item
+		for item in db.lanes.find({"_id": {"$in": list(lane_ref_ids)}}, {"laneCode": 1})
+	} if lane_ref_ids else {}
+	trip_map = {
+		item["_id"]: item
+		for item in db.trips.find({"_id": {"$in": list(trip_ref_ids)}}, {"tripCode": 1})
+	} if trip_ref_ids else {}
+
+	for assignment in assignments:
+		assignment["_sortPlan"] = plans.get(assignment.get("sortPlanId"))
+		assignment["_chute"] = chutes.get(assignment.get("chuteId"))
+		assignment["_destinationResolvedLabel"] = _resolve_destination_label(assignment, facility_map, lane_map, trip_map)
+
+
+def _resolve_destination_label(assignment: dict, facility_map: dict, lane_map: dict, trip_map: dict) -> str:
+	destination_type = assignment.get("sortDestinationType")
+	label = assignment.get("sortDestinationLabel")
+	ref_id = assignment.get("sortDestinationRefId")
+	if destination_type == ChuteAssignmentDestinationType.FACILITY.value and ref_id:
+		try:
+			facility = facility_map.get(ObjectId(ref_id))
+		except (InvalidId, TypeError):
+			facility = None
+		if facility:
+			return f"{facility.get('facilityCode')} - {facility.get('name') or ''}".strip(" -")
+	if destination_type == ChuteAssignmentDestinationType.LANE.value and ref_id:
+		try:
+			lane = lane_map.get(ObjectId(ref_id))
+		except (InvalidId, TypeError):
+			lane = None
+		if lane:
+			return lane.get("laneCode") or (label or "")
+	if destination_type == ChuteAssignmentDestinationType.TRIP.value and ref_id:
+		try:
+			trip = trip_map.get(ObjectId(ref_id))
+		except (InvalidId, TypeError):
+			trip = None
+		if trip:
+			return trip.get("tripCode") or (label or "")
+	if label:
+		return label
+	if ref_id:
+		return ref_id
+	return "—"
+
+
+def _validate_gate_data(data: dict) -> dict:
+	gate_code = (data.get("gateCode") or "").strip().upper()
+	facility_id = (data.get("facilityId") or "").strip()
+	gate_type = (data.get("gateType") or "").strip().upper()
+	status = (data.get("status") or "").strip().upper()
+	if not gate_code:
+		raise ValidationError("gateCode is required.")
+	if not facility_id:
+		raise ValidationError("facilityId is required.")
+	if not gate_type:
+		raise ValidationError("gateType is required.")
+	if not status:
+		raise ValidationError("status is required.")
+	if gate_type not in {value.value for value in GateType}:
+		raise ValidationError("Invalid gateType.")
+	if status not in {value.value for value in GateStatus}:
+		raise ValidationError("Invalid gate status.")
+	# Facility validation via direct DB lookup to avoid importing unrelated services here.
+	db = get_db()
+	try:
+		facility_oid = ObjectId(facility_id)
+	except (InvalidId, TypeError):
+		raise ValidationError("facilityId is invalid.")
+	if db.facilities.find_one({"_id": facility_oid}) is None:
+		raise ValidationError("Facility not found.")
+	return {
+		"gateCode": gate_code,
+		"facilityId": facility_id,
+		"gateType": gate_type,
+		"zone": (data.get("zone") or "").strip() or None,
+		"status": status,
+		"supportsSorterFeed": bool(data.get("supportsSorterFeed")),
+		"isActive": bool(data.get("isActive")),
+	}
+
+
+def _validate_sort_plan_data(data: dict) -> dict:
+	sort_plan_code = (data.get("sortPlanCode") or "").strip().upper()
+	facility_id = (data.get("facilityId") or "").strip()
+	business_date_raw = (data.get("businessDate") or "").strip()
+	status = (data.get("status") or "").strip().upper()
+	if not sort_plan_code:
+		raise ValidationError("sortPlanCode is required.")
+	if not facility_id:
+		raise ValidationError("facilityId is required.")
+	if not business_date_raw:
+		raise ValidationError("businessDate is required.")
+	if status not in {value.value for value in SortPlanStatus}:
+		raise ValidationError("Invalid sort plan status.")
+	business_date = _parse_business_date(business_date_raw)
+	if business_date is None:
+		raise ValidationError("businessDate must use YYYY-MM-DD format.")
+
+	db = get_db()
+	try:
+		facility_oid = ObjectId(facility_id)
+	except (InvalidId, TypeError):
+		raise ValidationError("facilityId is invalid.")
+	if db.facilities.find_one({"_id": facility_oid}) is None:
+		raise ValidationError("Facility not found.")
+
+	planned_start = _parse_optional_dt(data.get("plannedStartAt"))
+	planned_end = _parse_optional_dt(data.get("plannedEndAt"))
+	actual_start = _parse_optional_dt(data.get("actualStartAt"))
+	actual_end = _parse_optional_dt(data.get("actualEndAt"))
+	if planned_start and planned_end and planned_end <= planned_start:
+		raise ValidationError("plannedEndAt must be later than plannedStartAt.")
+	if actual_start and actual_end and actual_end <= actual_start:
+		raise ValidationError("actualEndAt must be later than actualStartAt.")
+
+	return {
+		"sortPlanCode": sort_plan_code,
+		"facilityId": facility_id,
+		"businessDate": business_date,
+		"sortWaveCode": (data.get("sortWaveCode") or "").strip().upper() or None,
+		"status": status,
+		"plannedStartAt": planned_start,
+		"plannedEndAt": planned_end,
+		"actualStartAt": actual_start,
+		"actualEndAt": actual_end,
+		"notes": (data.get("notes") or "").strip() or None,
+	}
+
+
+def _validate_chute_data(data: dict) -> dict:
+	chute_code = (data.get("chuteCode") or "").strip().upper()
+	facility_id = (data.get("facilityId") or "").strip()
+	status = (data.get("status") or "").strip().upper()
+	if not chute_code:
+		raise ValidationError("chuteCode is required.")
+	if not facility_id:
+		raise ValidationError("facilityId is required.")
+	if status not in {value.value for value in ChuteStatus}:
+		raise ValidationError("Invalid chute status.")
+	try:
+		max_capacity = int(data.get("maxCapacityPerHour") or 0)
+	except (TypeError, ValueError):
+		raise ValidationError("maxCapacityPerHour must be a whole number.")
+	if max_capacity < 0:
+		raise ValidationError("maxCapacityPerHour cannot be negative.")
+
+	db = get_db()
+	try:
+		facility_oid = ObjectId(facility_id)
+	except (InvalidId, TypeError):
+		raise ValidationError("facilityId is invalid.")
+	if db.facilities.find_one({"_id": facility_oid}) is None:
+		raise ValidationError("Facility not found.")
+
+	return {
+		"chuteCode": chute_code,
+		"facilityId": facility_id,
+		"sorterZone": (data.get("sorterZone") or "").strip() or None,
+		"sorterName": (data.get("sorterName") or "").strip() or None,
+		"status": status,
+		"maxCapacityPerHour": max_capacity,
+		"isActive": bool(data.get("isActive")),
+	}
+
+
+def _validate_chute_assignment_data(data: dict, current_assignment_id: str | None = None) -> dict:
+	sort_plan_id = (data.get("sortPlanId") or "").strip()
+	chute_id = (data.get("chuteId") or "").strip()
+	destination_type = (data.get("sortDestinationType") or "").strip().upper()
+	status = (data.get("status") or "").strip().upper()
+	service_strategy = (data.get("serviceStrategy") or "").strip().upper()
+	ref_id = (data.get("sortDestinationRefId") or "").strip() or None
+	label = (data.get("sortDestinationLabel") or "").strip() or None
+	if not sort_plan_id:
+		raise ValidationError("sortPlanId is required.")
+	if not chute_id:
+		raise ValidationError("chuteId is required.")
+	if destination_type not in {value.value for value in ChuteAssignmentDestinationType}:
+		raise ValidationError("Invalid sortDestinationType.")
+	if status not in {value.value for value in ChuteAssignmentStatus}:
+		raise ValidationError("Invalid chute assignment status.")
+	if service_strategy not in {value.value for value in ServiceStrategy}:
+		raise ValidationError("Invalid serviceStrategy.")
+
+	sort_plan = get_sort_plan(sort_plan_id)
+	if sort_plan is None:
+		raise ValidationError("Sort plan not found.")
+	chute = get_chute(chute_id)
+	if chute is None:
+		raise ValidationError("Chute not found.")
+	if str(sort_plan.get("facilityId")) != str(chute.get("facilityId")):
+		raise ValidationError("Chute and sort plan must belong to the same facility.")
+	if not chute.get("isActive"):
+		raise ValidationError("Inactive chutes cannot be assigned.")
+	if chute.get("status") in {ChuteStatus.BLOCKED.value, ChuteStatus.MAINTENANCE.value}:
+		raise ValidationError("Chutes in BLOCKED or MAINTENANCE state cannot be assigned.")
+
+	db = get_db()
+	try:
+		sort_plan_oid = ObjectId(sort_plan_id)
+		chute_oid = ObjectId(chute_id)
+	except (InvalidId, TypeError):
+		raise ValidationError("Sort plan or chute identifier is invalid.")
+
+	if destination_type == ChuteAssignmentDestinationType.FACILITY.value:
+		if not ref_id:
+			raise ValidationError("sortDestinationRefId is required for FACILITY destinations.")
+		try:
+			ref_oid = ObjectId(ref_id)
+		except (InvalidId, TypeError):
+			raise ValidationError("Invalid facility destination reference.")
+		if db.facilities.find_one({"_id": ref_oid}) is None:
+			raise ValidationError("Referenced facility destination does not exist.")
+	elif destination_type == ChuteAssignmentDestinationType.LANE.value:
+		if not ref_id:
+			raise ValidationError("sortDestinationRefId is required for LANE destinations.")
+		try:
+			ref_oid = ObjectId(ref_id)
+		except (InvalidId, TypeError):
+			raise ValidationError("Invalid lane destination reference.")
+		if db.lanes.find_one({"_id": ref_oid}) is None:
+			raise ValidationError("Referenced lane destination does not exist.")
+	elif destination_type == ChuteAssignmentDestinationType.TRIP.value:
+		if not ref_id:
+			raise ValidationError("sortDestinationRefId is required for TRIP destinations.")
+		try:
+			ref_oid = ObjectId(ref_id)
+		except (InvalidId, TypeError):
+			raise ValidationError("Invalid trip destination reference.")
+		if db.trips.find_one({"_id": ref_oid}) is None:
+			raise ValidationError("Referenced trip destination does not exist.")
+	elif destination_type in {ChuteAssignmentDestinationType.OVERFLOW.value, ChuteAssignmentDestinationType.MANUAL_BIN.value}:
+		if not label:
+			raise ValidationError("sortDestinationLabel is required for OVERFLOW and MANUAL_BIN.")
+
+	planned_volume = _parse_optional_int(data.get("plannedVolume"), "plannedVolume")
+	actual_volume = _parse_optional_int(data.get("actualVolume"), "actualVolume")
+	try:
+		priority = int(data.get("priority") or 0)
+	except (TypeError, ValueError):
+		raise ValidationError("priority must be a whole number.")
+
+	conflict_query = {
+		"sortPlanId": sort_plan_oid,
+		"chuteId": chute_oid,
+		"status": {"$in": list(CHUTE_ASSIGNMENT_ACTIVE_STATUSES)},
+	}
+	if current_assignment_id:
+		conflict_query["_id"] = {"$ne": ObjectId(current_assignment_id)}
+	conflict = db.chute_assignments.find_one(conflict_query)
+	if conflict and status in CHUTE_ASSIGNMENT_ACTIVE_STATUSES:
+		raise ValidationError("A PLANNED or ACTIVE assignment already exists for this chute in the selected sort plan.")
+
+	return {
+		"sortPlanId": sort_plan_id,
+		"chuteId": chute_id,
+		"sortDestinationType": destination_type,
+		"sortDestinationRefId": ref_id,
+		"sortDestinationLabel": label,
+		"serviceStrategy": service_strategy,
+		"plannedVolume": planned_volume,
+		"actualVolume": actual_volume,
+		"priority": priority,
+		"status": status,
+		"notes": (data.get("notes") or "").strip() or None,
+	}
+
+
+def _parse_business_date(value):
+	if value in (None, ""):
+		return None
+	from datetime import date, datetime
+	if isinstance(value, datetime):
+		return value.replace(hour=0, minute=0, second=0, microsecond=0)
+	if isinstance(value, date):
+		return datetime(value.year, value.month, value.day)
+	raw = str(value).strip()
+	try:
+		return datetime.strptime(raw, "%Y-%m-%d")
+	except ValueError:
+		return None
+
+
+def _validate_gate_assignment_data(data: dict, current_assignment_id: str | None = None) -> dict:
+	trip_id = (data.get("tripId") or "").strip()
+	gate_id = (data.get("gateId") or "").strip()
+	assignment_type = (data.get("assignmentType") or "").strip().upper()
+	status = (data.get("status") or "").strip().upper()
+	if not trip_id:
+		raise ValidationError("tripId is required.")
+	if not gate_id:
+		raise ValidationError("gateId is required.")
+	if assignment_type not in {value.value for value in GateAssignmentType}:
+		raise ValidationError("Invalid assignmentType.")
+	if status not in {value.value for value in GateAssignmentStatus}:
+		raise ValidationError("Invalid gate assignment status.")
+	trip = dispatch_svc.get_trip(trip_id)
+	if trip is None:
+		raise ValidationError("Trip not found.")
+	gate = get_gate(gate_id)
+	if gate is None:
+		raise ValidationError("Gate not found.")
+	if not gate.get("isActive"):
+		raise ValidationError("Inactive gates cannot be assigned.")
+	if gate.get("status") in {GateStatus.MAINTENANCE.value, GateStatus.BLOCKED.value}:
+		raise ValidationError("Gates in MAINTENANCE or BLOCKED state cannot be assigned.")
+	if assignment_type == GateAssignmentType.OUTBOUND.value:
+		if gate.get("gateType") not in {GateType.OUTBOUND.value, GateType.MIXED.value}:
+			raise ValidationError("Outbound assignments require an OUTBOUND or MIXED gate.")
+		if str(gate.get("facilityId")) != str(trip.get("originFacilityId")):
+			raise ValidationError("Outbound gates must belong to the trip origin facility.")
+
+	planned_start = _parse_optional_dt(data.get("plannedStartAt"))
+	planned_end = _parse_optional_dt(data.get("plannedEndAt"))
+	actual_start = _parse_optional_dt(data.get("actualStartAt"))
+	actual_end = _parse_optional_dt(data.get("actualEndAt"))
+	if planned_start and planned_end and planned_end <= planned_start:
+		raise ValidationError("plannedEndAt must be later than plannedStartAt.")
+	if actual_start and actual_end and actual_end <= actual_start:
+		raise ValidationError("actualEndAt must be later than actualStartAt.")
+
+	db = get_db()
+	_ensure_indexes(db)
+	try:
+		trip_oid = ObjectId(trip_id)
+		gate_oid = ObjectId(gate_id)
+	except (InvalidId, TypeError):
+		raise ValidationError("Trip or gate identifier is invalid.")
+
+	active_trip_conflict = db.gate_assignments.find_one({
+		"tripId": trip_oid,
+		"assignmentType": assignment_type,
+		"status": GateAssignmentStatus.ACTIVE.value,
+		"_id": {"$ne": ObjectId(current_assignment_id)} if current_assignment_id else {"$exists": True},
+	})
+	if active_trip_conflict and status == GateAssignmentStatus.ACTIVE.value:
+		raise ValidationError("Only one ACTIVE outbound gate assignment is allowed per trip.")
+
+	if planned_start and planned_end:
+		overlap_query = {
+			"gateId": gate_oid,
+			"status": {"$in": list(ASSIGNMENT_ACTIVE_STATUSES)},
+			"plannedStartAt": {"$lt": planned_end},
+			"plannedEndAt": {"$gt": planned_start},
+		}
+		if current_assignment_id:
+			overlap_query["_id"] = {"$ne": ObjectId(current_assignment_id)}
+		conflict = db.gate_assignments.find_one(overlap_query)
+		if conflict:
+			raise ValidationError("The selected gate already has an overlapping planned assignment.")
+
+	return {
+		"tripId": trip_id,
+		"gateId": gate_id,
+		"assignmentType": assignment_type,
+		"plannedStartAt": planned_start,
+		"plannedEndAt": planned_end,
+		"actualStartAt": actual_start,
+		"actualEndAt": actual_end,
+		"status": status,
+		"notes": (data.get("notes") or "").strip() or None,
+	}
+
+
+def _parse_optional_dt(value):
+	if value in (None, ""):
+		return None
+	from datetime import datetime
+	if isinstance(value, datetime):
+		return value
+	raw = str(value).strip()
+	try:
+		return datetime.fromisoformat(raw.replace("Z", "+00:00"))
+	except ValueError:
+		pass
+	try:
+		return datetime.strptime(raw, "%Y-%m-%dT%H:%M")
+	except ValueError:
+		raise ValidationError("Datetime fields must use a valid datetime value.")

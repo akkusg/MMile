@@ -149,4 +149,19 @@
     </div>
   </div>
 </div>
+
+<div class="card border-0 shadow-sm mt-4">
+  <div class="card-header bg-white fw-semibold py-2 small"><i class="bi bi-sign-turn-right me-2 text-primary"></i>Outbound Gate</div>
+  <div class="card-body small d-flex justify-content-between align-items-center flex-wrap gap-2">
+    <div>
+      {% if outbound_assignment %}
+        <div><span class="text-muted">Gate:</span> <span class="font-monospace">{{ outbound_assignment._gate.gateCode if outbound_assignment._gate else '—' }}</span></div>
+        <div class="text-muted mt-1">{{ outbound_assignment.status }} | {{ outbound_assignment.plannedStartAt.strftime('%Y-%m-%d %H:%M') if outbound_assignment.plannedStartAt else 'No planned window' }}</div>
+      {% else %}
+        <div class="text-muted">No outbound gate assigned.</div>
+      {% endif %}
+    </div>
+    <a class="btn btn-sm btn-outline-primary" href="{{ url_for('hub_ops.gate_assignment_new', tripId=trip._id) if not outbound_assignment else url_for('hub_ops.gate_assignment_detail', assignment_id=outbound_assignment._id) }}">{{ 'Assign Gate' if not outbound_assignment else 'View Assignment' }}</a>
+  </div>
+</div>
 {% endblock %}

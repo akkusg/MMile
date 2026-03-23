@@ -4,8 +4,14 @@
 <div class="page-header d-flex justify-content-between align-items-center">
   <div>
     <h1 class="h4 mb-0"><i class="bi bi-building me-2 text-secondary"></i>Hub Operations</h1>
-    <p class="text-muted mb-0">Inbound receiving, unloading progression, and basic reconciliation.</p>
+    <p class="text-muted mb-0">Inbound receiving plus outbound gate control foundations.</p>
   </div>
-  <a class="btn btn-primary" href="{{ url_for('hub_ops.inbound_board') }}">Open Inbound Board</a>
+  <div class="d-flex gap-2">
+    <a class="btn btn-outline-secondary" href="{{ url_for('hub_ops.sort_plan_list') }}">Sort Plans</a>
+    <a class="btn btn-outline-secondary" href="{{ url_for('hub_ops.chute_list') }}">Chutes</a>
+    <a class="btn btn-outline-secondary" href="{{ url_for('hub_ops.gate_list') }}">Gates</a>
+    <a class="btn btn-outline-secondary" href="{{ url_for('hub_ops.outbound_board') }}">Outbound Board</a>
+    <a class="btn btn-primary" href="{{ url_for('hub_ops.inbound_board') }}">Inbound Board</a>
+  </div>
 </div>
 {% endblock %}

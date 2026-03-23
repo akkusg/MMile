@@ -1,0 +1,91 @@
+{% extends "base.html" %}
+{% block title %}{{ 'Edit Chute Assignment' if assignment else 'New Chute Assignment' }}{% endblock %}
+{% block content %}
+<div class="page-header d-flex justify-content-between align-items-center">
+  <div>
+    <h1 class="h4 mb-0">{{ 'Edit Chute Assignment' if assignment else 'New Chute Assignment' }}</h1>
+    <div class="small text-muted mt-1">Sort plan {{ plan.sortPlanCode }} at {{ plan._facility.facilityCode if plan._facility else '—' }}.</div>
+  </div>
+</div>
+
+<form method="POST" action="{{ action_url }}">
+  <div class="card border-0 shadow-sm mb-4">
+    <div class="card-body">
+      <div class="row g-3">
+        <div class="col-md-3">
+          <label class="form-label" for="chuteId">Chute</label>
+          <select class="form-select" id="chuteId" name="chuteId" required>
+            <option value="">Select chute</option>
+            {% for chute in chutes %}
+            <option value="{{ chute._id }}" {% if form_data.get('chuteId') == chute._id | string %}selected{% endif %}>{{ chute.chuteCode }}{% if chute.sorterZone %} - {{ chute.sorterZone }}{% endif %}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="col-md-3">
+          <label class="form-label" for="sortDestinationType">Destination Type</label>
+          <select class="form-select" id="sortDestinationType" name="sortDestinationType" required>
+            {% for value in destination_types %}
+            <option value="{{ value }}" {% if form_data.get('sortDestinationType') == value %}selected{% endif %}>{{ value }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="col-md-3">
+          <label class="form-label" for="sortDestinationRefId">Destination Reference</label>
+          <select class="form-select" id="sortDestinationRefId" name="sortDestinationRefId">
+            <option value="">(Optional) select reference</option>
+            {% for facility in facilities %}
+            <option value="{{ facility._id }}" {% if form_data.get('sortDestinationRefId') == facility._id | string %}selected{% endif %}>FACILITY: {{ facility.facilityCode }}</option>
+            {% endfor %}
+            {% for lane in lanes %}
+            <option value="{{ lane._id }}" {% if form_data.get('sortDestinationRefId') == lane._id | string %}selected{% endif %}>LANE: {{ lane.laneCode }}</option>
+            {% endfor %}
+            {% for trip in trips %}
+            <option value="{{ trip._id }}" {% if form_data.get('sortDestinationRefId') == trip._id | string %}selected{% endif %}>TRIP: {{ trip.tripCode }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="col-md-3">
+          <label class="form-label" for="sortDestinationLabel">Destination Label</label>
+          <input class="form-control" id="sortDestinationLabel" name="sortDestinationLabel" value="{{ form_data.get('sortDestinationLabel', '') }}" placeholder="Overflow A / Manual Bin 12">
+        </div>
+        <div class="col-md-2">
+          <label class="form-label" for="serviceStrategy">Service Strategy</label>
+          <select class="form-select" id="serviceStrategy" name="serviceStrategy" required>
+            {% for value in service_strategies %}
+            <option value="{{ value }}" {% if form_data.get('serviceStrategy') == value %}selected{% endif %}>{{ value }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="col-md-2">
+          <label class="form-label" for="plannedVolume">Planned Volume</label>
+          <input class="form-control" type="number" min="0" id="plannedVolume" name="plannedVolume" value="{{ form_data.get('plannedVolume', '') }}">
+        </div>
+        <div class="col-md-2">
+          <label class="form-label" for="actualVolume">Actual Volume</label>
+          <input class="form-control" type="number" min="0" id="actualVolume" name="actualVolume" value="{{ form_data.get('actualVolume', '') }}">
+        </div>
+        <div class="col-md-2">
+          <label class="form-label" for="priority">Priority</label>
+          <input class="form-control" type="number" id="priority" name="priority" value="{{ form_data.get('priority', '0') }}">
+        </div>
+        <div class="col-md-2">
+          <label class="form-label" for="status">Status</label>
+          <select class="form-select" id="status" name="status" required>
+            {% for value in statuses %}
+            <option value="{{ value }}" {% if form_data.get('status') == value %}selected{% endif %}>{{ value }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="col-md-12">
+          <label class="form-label" for="notes">Notes</label>
+          <textarea class="form-control" id="notes" name="notes" rows="3">{{ form_data.get('notes', '') }}</textarea>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="d-flex gap-2">
+    <button class="btn btn-primary" type="submit">{{ 'Save Assignment' if assignment else 'Create Assignment' }}</button>
+    <a class="btn btn-outline-secondary" href="{{ url_for('hub_ops.sort_plan_detail', sort_plan_id=plan._id) }}">Back to Sort Plan</a>
+  </div>
+</form>
+{% endblock %}

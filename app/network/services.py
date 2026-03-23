@@ -3,7 +3,7 @@ from bson.errors import InvalidId
 
 from app.extensions import get_db
 from app.common.audit import log_audit
-from app.common.enums import FacilityType
+from app.common.enums import FacilityType, SorterScanningMode
 from app.common.utils import make_timestamps, update_timestamp
 from app.common.validators import ValidationError, require_fields
 
@@ -75,6 +75,21 @@ def update_facility(facility_id: str, data: dict, user_id=None) -> None:
     updates = _build_facility_doc(data)
     updates.update(update_timestamp())
 
+    sorter_fields = [
+        "hasAutomatedSorter",
+        "sorterName",
+        "sorterType",
+        "sorterCapacityPerHour",
+        "sorterMaxChuteCount",
+        "sorterInductionLineCount",
+        "sorterSupportsBarcode",
+        "sorterSupportsQrCode",
+        "sorterScanningMode",
+        "sorterRulesNotes",
+        "sorterIsActive",
+    ]
+    sorter_config_changed = any(facility.get(field) != updates.get(field) for field in sorter_fields)
+
     db = get_db()
     db.facilities.update_one({"_id": facility["_id"]}, {"$set": updates})
 
@@ -83,8 +98,30 @@ def update_facility(facility_id: str, data: dict, user_id=None) -> None:
         entity_type="Facility",
         entity_id=facility_id,
         user_id=user_id,
-        details={"facilityCode": normalized_code, "name": data.get("name", "")},
+        details={
+            "facilityCode": normalized_code,
+            "name": data.get("name", ""),
+            "hasAutomatedSorter": updates.get("hasAutomatedSorter", False),
+            "sorterIsActive": updates.get("sorterIsActive", False),
+        },
     )
+
+    if sorter_config_changed:
+        log_audit(
+            action="facility.sorter_config_updated",
+            entity_type="Facility",
+            entity_id=facility_id,
+            user_id=user_id,
+            details={
+                "facilityCode": normalized_code,
+                "hasAutomatedSorter": updates.get("hasAutomatedSorter", False),
+                "sorterName": updates.get("sorterName"),
+                "sorterType": updates.get("sorterType"),
+                "sorterScanningMode": updates.get("sorterScanningMode"),
+                "sorterCapacityPerHour": updates.get("sorterCapacityPerHour"),
+                "sorterIsActive": updates.get("sorterIsActive", False),
+            },
+        )
 
 
 # ──────────────────────────────────────────────────────────────
@@ -106,6 +143,35 @@ def _validate_facility_data(data: dict) -> None:
             except (ValueError, TypeError):
                 raise ValidationError(f"'{field}' must be a valid number.")
 
+    has_sorter = bool(data.get("hasAutomatedSorter"))
+    sorter_is_active = bool(data.get("sorterIsActive"))
+    scanning_mode = (data.get("sorterScanningMode") or "").strip().upper()
+
+    for field in ("sorterCapacityPerHour", "sorterMaxChuteCount", "sorterInductionLineCount"):
+        val = data.get(field)
+        if val in (None, ""):
+            continue
+        try:
+            parsed = int(val)
+        except (ValueError, TypeError):
+            raise ValidationError(f"'{field}' must be a whole number.")
+        if parsed < 0:
+            raise ValidationError(f"'{field}' cannot be negative.")
+
+    if scanning_mode:
+        valid_modes = {mode.value for mode in SorterScanningMode}
+        if scanning_mode not in valid_modes:
+            raise ValidationError("Invalid sorterScanningMode.")
+
+    if not has_sorter and sorter_is_active:
+        raise ValidationError("sorterIsActive cannot be true when hasAutomatedSorter is false.")
+
+    if has_sorter:
+        if data.get("sorterCapacityPerHour") in (None, ""):
+            raise ValidationError("sorterCapacityPerHour is required when hasAutomatedSorter is true.")
+        if not scanning_mode:
+            raise ValidationError("sorterScanningMode is required when hasAutomatedSorter is true.")
+
 
 def _build_facility_doc(data: dict) -> dict:
     def _float_or_none(val):
@@ -117,7 +183,45 @@ def _build_facility_doc(data: dict) -> dict:
         v = (val or "").strip()
         return v if v else None
 
-    return {
+    def _int_or_none(val):
+        if val in (None, ""):
+            return None
+        return int(val)
+
+    has_sorter = bool(data.get("hasAutomatedSorter"))
+    sorter_scanning_mode = _str_or_none((data.get("sorterScanningMode") or "").strip().upper())
+
+    sorter_doc = {
+        "hasAutomatedSorter": has_sorter,
+        "sorterName": _str_or_none(data.get("sorterName")),
+        "sorterType": _str_or_none(data.get("sorterType")),
+        "sorterCapacityPerHour": _int_or_none(data.get("sorterCapacityPerHour")),
+        "sorterMaxChuteCount": _int_or_none(data.get("sorterMaxChuteCount")),
+        "sorterInductionLineCount": _int_or_none(data.get("sorterInductionLineCount")),
+        "sorterSupportsBarcode": bool(data.get("sorterSupportsBarcode")),
+        "sorterSupportsQrCode": bool(data.get("sorterSupportsQrCode")),
+        "sorterScanningMode": sorter_scanning_mode,
+        "sorterRulesNotes": _str_or_none(data.get("sorterRulesNotes")),
+        "sorterIsActive": bool(data.get("sorterIsActive")),
+    }
+
+    if not has_sorter:
+        sorter_doc.update(
+            {
+                "sorterName": None,
+                "sorterType": None,
+                "sorterCapacityPerHour": None,
+                "sorterMaxChuteCount": None,
+                "sorterInductionLineCount": None,
+                "sorterSupportsBarcode": False,
+                "sorterSupportsQrCode": False,
+                "sorterScanningMode": None,
+                "sorterRulesNotes": None,
+                "sorterIsActive": False,
+            }
+        )
+
+    doc = {
         "facilityCode":              data["facilityCode"].strip().upper(),
         "name":                      data["name"].strip(),
         "facilityType":              data["facilityType"],
@@ -133,4 +237,6 @@ def _build_facility_doc(data: dict) -> dict:
         "defaultSortWindowStart":    _str_or_none(data.get("defaultSortWindowStart")),
         "defaultSortWindowEnd":      _str_or_none(data.get("defaultSortWindowEnd")),
     }
+    doc.update(sorter_doc)
+    return doc
 

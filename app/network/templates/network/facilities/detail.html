@@ -158,6 +158,69 @@
       </div>
     </div>
 
+    {# Sorter Capabilities #}
+    <div class="card border-0 shadow-sm mb-4">
+      <div class="card-header bg-white fw-semibold py-2">
+        <i class="bi bi-upc-scan me-2 text-primary"></i>Sorter Capabilities
+      </div>
+      <div class="card-body p-0">
+        <table class="table table-sm mb-0">
+          <tbody>
+            <tr>
+              <th class="ps-3 text-muted fw-normal" style="width:50%">Automated Sorter</th>
+              <td>
+                {% if facility.hasAutomatedSorter %}
+                  <span class="badge bg-info-subtle text-info border border-info-subtle">Enabled</span>
+                {% else %}
+                  <span class="badge bg-light text-secondary border">Not configured</span>
+                {% endif %}
+              </td>
+            </tr>
+            <tr>
+              <th class="ps-3 text-muted fw-normal">Sorter Name</th>
+              <td>{{ facility.sorterName or '—' }}</td>
+            </tr>
+            <tr>
+              <th class="ps-3 text-muted fw-normal">Sorter Type</th>
+              <td>{{ facility.sorterType or '—' }}</td>
+            </tr>
+            <tr>
+              <th class="ps-3 text-muted fw-normal">Capacity / Hour</th>
+              <td>{{ facility.sorterCapacityPerHour if facility.sorterCapacityPerHour is not none else '—' }}</td>
+            </tr>
+            <tr>
+              <th class="ps-3 text-muted fw-normal">Max Chute Count</th>
+              <td>{{ facility.sorterMaxChuteCount if facility.sorterMaxChuteCount is not none else '—' }}</td>
+            </tr>
+            <tr>
+              <th class="ps-3 text-muted fw-normal">Induction Line Count</th>
+              <td>{{ facility.sorterInductionLineCount if facility.sorterInductionLineCount is not none else '—' }}</td>
+            </tr>
+            <tr>
+              <th class="ps-3 text-muted fw-normal">Scanning Mode</th>
+              <td>{{ facility.sorterScanningMode or '—' }}</td>
+            </tr>
+            <tr>
+              <th class="ps-3 text-muted fw-normal">Supports Barcode</th>
+              <td>{{ 'Yes' if facility.sorterSupportsBarcode else 'No' }}</td>
+            </tr>
+            <tr>
+              <th class="ps-3 text-muted fw-normal">Supports QR Code</th>
+              <td>{{ 'Yes' if facility.sorterSupportsQrCode else 'No' }}</td>
+            </tr>
+            <tr>
+              <th class="ps-3 text-muted fw-normal">Sorter Active</th>
+              <td>{{ 'Yes' if facility.sorterIsActive else 'No' }}</td>
+            </tr>
+            <tr>
+              <th class="ps-3 text-muted fw-normal">Rules Notes</th>
+              <td>{{ facility.sorterRulesNotes or '—' }}</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
     {# Audit timestamps #}
     <div class="card border-0 shadow-sm">
       <div class="card-header bg-white fw-semibold py-2">

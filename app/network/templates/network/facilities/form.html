@@ -212,6 +212,109 @@
     </div>
   </div>
 
+  {# ═══════════════════════════════════════
+     Section 4 — Sorter Capabilities
+  ═══════════════════════════════════════ #}
+  <div class="card border-0 shadow-sm mb-4">
+    <div class="card-header bg-white fw-semibold py-2">
+      <i class="bi bi-upc-scan me-2 text-primary"></i>Sorter Capabilities
+    </div>
+    <div class="card-body">
+      <div class="row g-3">
+
+        <div class="col-md-3">
+          <div class="form-check form-switch mt-1">
+            <input class="form-check-input" type="checkbox"
+                   id="hasAutomatedSorter" name="hasAutomatedSorter"
+                   {% if form_data.get('hasAutomatedSorter') %}checked{% endif %}>
+            <label class="form-check-label" for="hasAutomatedSorter">Has Automated Sorter</label>
+          </div>
+        </div>
+
+        <div class="col-md-3">
+          <label for="sorterName" class="form-label">Sorter Name</label>
+          <input type="text" class="form-control sorter-field"
+                 id="sorterName" name="sorterName"
+                 value="{{ form_data.get('sorterName', '') }}"
+                 placeholder="e.g. SORTER-ALPHA">
+        </div>
+
+        <div class="col-md-3">
+          <label for="sorterType" class="form-label">Sorter Type</label>
+          <input type="text" class="form-control sorter-field"
+                 id="sorterType" name="sorterType"
+                 value="{{ form_data.get('sorterType', '') }}"
+                 placeholder="e.g. Cross-belt">
+        </div>
+
+        <div class="col-md-3">
+          <label for="sorterScanningMode" class="form-label">Scanning Mode</label>
+          <select class="form-select sorter-field" id="sorterScanningMode" name="sorterScanningMode">
+            <option value="">— Select mode —</option>
+            {% for mode in sorter_scanning_modes %}
+            <option value="{{ mode }}" {% if form_data.get('sorterScanningMode') == mode %}selected{% endif %}>{{ mode }}</option>
+            {% endfor %}
+          </select>
+          <div class="form-text">Required when automated sorter is enabled.</div>
+        </div>
+
+        <div class="col-md-3">
+          <label for="sorterCapacityPerHour" class="form-label">Capacity / Hour</label>
+          <input type="number" min="0" class="form-control sorter-field"
+                 id="sorterCapacityPerHour" name="sorterCapacityPerHour"
+                 value="{{ form_data.get('sorterCapacityPerHour', '') }}"
+                 placeholder="e.g. 12000">
+          <div class="form-text">Required when automated sorter is enabled.</div>
+        </div>
+
+        <div class="col-md-3">
+          <label for="sorterMaxChuteCount" class="form-label">Max Chute Count</label>
+          <input type="number" min="0" class="form-control sorter-field"
+                 id="sorterMaxChuteCount" name="sorterMaxChuteCount"
+                 value="{{ form_data.get('sorterMaxChuteCount', '') }}"
+                 placeholder="e.g. 120">
+        </div>
+
+        <div class="col-md-3">
+          <label for="sorterInductionLineCount" class="form-label">Induction Line Count</label>
+          <input type="number" min="0" class="form-control sorter-field"
+                 id="sorterInductionLineCount" name="sorterInductionLineCount"
+                 value="{{ form_data.get('sorterInductionLineCount', '') }}"
+                 placeholder="e.g. 4">
+        </div>
+
+        <div class="col-md-3 d-flex align-items-end">
+          <div class="d-flex flex-column gap-1">
+            <div class="form-check">
+              <input class="form-check-input sorter-field" type="checkbox"
+                     id="sorterSupportsBarcode" name="sorterSupportsBarcode"
+                     {% if form_data.get('sorterSupportsBarcode') %}checked{% endif %}>
+              <label class="form-check-label" for="sorterSupportsBarcode">Supports Barcode</label>
+            </div>
+            <div class="form-check">
+              <input class="form-check-input sorter-field" type="checkbox"
+                     id="sorterSupportsQrCode" name="sorterSupportsQrCode"
+                     {% if form_data.get('sorterSupportsQrCode') %}checked{% endif %}>
+              <label class="form-check-label" for="sorterSupportsQrCode">Supports QR Code</label>
+            </div>
+            <div class="form-check">
+              <input class="form-check-input sorter-field" type="checkbox"
+                     id="sorterIsActive" name="sorterIsActive"
+                     {% if form_data.get('sorterIsActive') %}checked{% endif %}>
+              <label class="form-check-label" for="sorterIsActive">Sorter Active</label>
+            </div>
+          </div>
+        </div>
+
+        <div class="col-md-12">
+          <label for="sorterRulesNotes" class="form-label">Sorter Rules Notes</label>
+          <textarea class="form-control sorter-field" id="sorterRulesNotes" name="sorterRulesNotes" rows="3" placeholder="Operational notes, routing constraints, special handling">{{ form_data.get('sorterRulesNotes', '') }}</textarea>
+        </div>
+
+      </div>
+    </div>
+  </div>
+
   {# ── Submit ── #}
   <div class="d-flex gap-2">
     <button type="submit" class="btn btn-primary">
@@ -229,4 +332,33 @@
 
 </form>
 
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+  (function () {
+    const toggle = document.getElementById('hasAutomatedSorter');
+    const fields = document.querySelectorAll('.sorter-field');
+    if (!toggle) return;
+
+    function updateSorterFields() {
+      const enabled = toggle.checked;
+      fields.forEach((field) => {
+        if (field.id === 'sorterIsActive') {
+          field.disabled = !enabled;
+          if (!enabled) field.checked = false;
+          return;
+        }
+        field.disabled = !enabled;
+      });
+      if (!enabled) {
+        const mode = document.getElementById('sorterScanningMode');
+        if (mode) mode.value = '';
+      }
+    }
+
+    toggle.addEventListener('change', updateSorterFields);
+    updateSorterFields();
+  })();
+</script>
 {% endblock %}

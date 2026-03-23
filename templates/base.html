@@ -117,6 +117,12 @@
           </a>
         </li>
         <li class="nav-item">
+          <a class="nav-link {% if request.endpoint in ('dispatch.load_unit_list','dispatch.load_unit_new','dispatch.load_unit_detail','dispatch.load_unit_edit') %}active{% endif %}"
+             href="{{ url_for('dispatch.load_unit_list') }}">
+            <i class="bi bi-boxes"></i> Load Units
+          </a>
+        </li>
+        <li class="nav-item">
           <a class="nav-link {% if request.blueprint == 'monitoring' %}active{% endif %}"
              href="{{ url_for('monitoring.index') }}">
             <i class="bi bi-eye"></i> Monitoring
@@ -126,6 +132,36 @@
           <a class="nav-link {% if request.blueprint == 'hub_ops' %}active{% endif %}"
              href="{{ url_for('hub_ops.index') }}">
             <i class="bi bi-building"></i> Hub Ops
+          </a>
+        </li>
+        <li class="nav-item">
+          <a class="nav-link {% if request.endpoint == 'hub_ops.inbound_board' %}active{% endif %}"
+             href="{{ url_for('hub_ops.inbound_board') }}">
+            <i class="bi bi-box-arrow-in-down"></i> Inbound Board
+          </a>
+        </li>
+        <li class="nav-item">
+          <a class="nav-link {% if request.endpoint == 'hub_ops.outbound_board' %}active{% endif %}"
+             href="{{ url_for('hub_ops.outbound_board') }}">
+            <i class="bi bi-box-arrow-up-right"></i> Outbound Board
+          </a>
+        </li>
+        <li class="nav-item">
+          <a class="nav-link {% if request.endpoint in ('hub_ops.gate_list','hub_ops.gate_new','hub_ops.gate_detail','hub_ops.gate_edit') %}active{% endif %}"
+             href="{{ url_for('hub_ops.gate_list') }}">
+            <i class="bi bi-sign-turn-right"></i> Gates
+          </a>
+        </li>
+        <li class="nav-item">
+          <a class="nav-link {% if request.endpoint in ('hub_ops.sort_plan_list','hub_ops.sort_plan_new','hub_ops.sort_plan_detail','hub_ops.sort_plan_edit','hub_ops.chute_assignment_new','hub_ops.chute_assignment_edit') %}active{% endif %}"
+             href="{{ url_for('hub_ops.sort_plan_list') }}">
+            <i class="bi bi-diagram-3"></i> Sort Plans
+          </a>
+        </li>
+        <li class="nav-item">
+          <a class="nav-link {% if request.endpoint in ('hub_ops.chute_list','hub_ops.chute_new','hub_ops.chute_detail','hub_ops.chute_edit') %}active{% endif %}"
+             href="{{ url_for('hub_ops.chute_list') }}">
+            <i class="bi bi-filter-square"></i> Chutes
           </a>
         </li>
 

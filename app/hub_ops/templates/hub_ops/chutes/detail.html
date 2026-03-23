@@ -1,0 +1,51 @@
+{% extends "base.html" %}
+{% block title %}{{ chute.chuteCode }}{% endblock %}
+{% block content %}
+<div class="page-header d-flex justify-content-between align-items-center">
+  <div>
+    <h1 class="h4 mb-0 font-monospace">{{ chute.chuteCode }}</h1>
+    <div class="small text-muted mt-1">{{ chute._facility.facilityCode if chute._facility else '—' }} | {{ chute.status }}</div>
+  </div>
+  <a class="btn btn-outline-primary" href="{{ url_for('hub_ops.chute_edit', chute_id=chute._id) }}">Edit Chute</a>
+</div>
+
+<div class="row g-4">
+  <div class="col-md-6">
+    <div class="card border-0 shadow-sm h-100">
+      <div class="card-header bg-white fw-semibold py-2 small">Chute Details</div>
+      <div class="card-body small">
+        <dl class="row mb-0">
+          <dt class="col-sm-5 text-muted fw-normal">Facility</dt><dd class="col-sm-7">{{ chute._facility.facilityCode if chute._facility else '—' }}</dd>
+          <dt class="col-sm-5 text-muted fw-normal">Sorter Zone</dt><dd class="col-sm-7">{{ chute.sorterZone or '—' }}</dd>
+          <dt class="col-sm-5 text-muted fw-normal">Sorter Name</dt><dd class="col-sm-7">{{ chute.sorterName or '—' }}</dd>
+          <dt class="col-sm-5 text-muted fw-normal">Status</dt><dd class="col-sm-7">{{ chute.status }}</dd>
+          <dt class="col-sm-5 text-muted fw-normal">Max Capacity / Hour</dt><dd class="col-sm-7">{{ chute.maxCapacityPerHour if chute.maxCapacityPerHour is not none else '—' }}</dd>
+          <dt class="col-sm-5 text-muted fw-normal">Active</dt><dd class="col-sm-7">{{ 'Yes' if chute.isActive else 'No' }}</dd>
+        </dl>
+      </div>
+    </div>
+  </div>
+  <div class="col-md-6">
+    <div class="card border-0 shadow-sm h-100">
+      <div class="card-header bg-white fw-semibold py-2 small">Active Assignments</div>
+      <div class="card-body small">
+        {% if chute._activeAssignments %}
+        <ul class="list-group list-group-flush">
+          {% for assignment in chute._activeAssignments %}
+          <li class="list-group-item px-0 d-flex justify-content-between align-items-center">
+            <span>
+              <span class="font-monospace">{{ assignment._sortPlan.sortPlanCode if assignment._sortPlan else '—' }}</span>
+              <span class="text-muted">-> {{ assignment._destinationResolvedLabel or assignment.sortDestinationLabel or assignment.sortDestinationRefId or '—' }}</span>
+            </span>
+            <a class="btn btn-sm btn-outline-secondary" href="{{ url_for('hub_ops.chute_assignment_edit', assignment_id=assignment._id) }}">Open</a>
+          </li>
+          {% endfor %}
+        </ul>
+        {% else %}
+        <div class="text-muted">No active assignments.</div>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

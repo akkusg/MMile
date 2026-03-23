@@ -1,0 +1,74 @@
+{% extends "base.html" %}
+{% block title %}{{ plan.sortPlanCode }}{% endblock %}
+{% block content %}
+<div class="page-header d-flex justify-content-between align-items-center">
+  <div>
+    <h1 class="h4 mb-0 font-monospace">{{ plan.sortPlanCode }}</h1>
+    <div class="small text-muted mt-1">{{ plan._facility.facilityCode if plan._facility else '—' }} | {{ plan.status }}</div>
+  </div>
+  <div class="d-flex gap-2">
+    <a class="btn btn-outline-primary" href="{{ url_for('hub_ops.sort_plan_edit', sort_plan_id=plan._id) }}">Edit Sort Plan</a>
+    <a class="btn btn-primary" href="{{ url_for('hub_ops.chute_assignment_new', sort_plan_id=plan._id) }}">Add Chute Assignment</a>
+  </div>
+</div>
+
+<div class="row g-3 mb-4">
+  <div class="col-md-2"><div class="card border-0 shadow-sm h-100"><div class="card-body"><div class="small text-muted">Facility</div><div class="fw-semibold">{{ plan._facility.facilityCode if plan._facility else '—' }}</div></div></div></div>
+  <div class="col-md-2"><div class="card border-0 shadow-sm h-100"><div class="card-body"><div class="small text-muted">Business Date</div><div class="fw-semibold">{{ plan.businessDate.strftime('%Y-%m-%d') if plan.businessDate else '—' }}</div></div></div></div>
+  <div class="col-md-2"><div class="card border-0 shadow-sm h-100"><div class="card-body"><div class="small text-muted">Wave</div><div class="fw-semibold">{{ plan.sortWaveCode or '—' }}</div></div></div></div>
+  <div class="col-md-2"><div class="card border-0 shadow-sm h-100"><div class="card-body"><div class="small text-muted">Status</div><div class="fw-semibold">{{ plan.status }}</div></div></div></div>
+  <div class="col-md-2"><div class="card border-0 shadow-sm h-100"><div class="card-body"><div class="small text-muted">Assignments</div><div class="fw-semibold">{{ plan._assignments|length }}</div></div></div></div>
+  <div class="col-md-2"><div class="card border-0 shadow-sm h-100"><div class="card-body"><div class="small text-muted">Planned Window</div><div class="fw-semibold small">{{ plan.plannedStartAt.strftime('%H:%M') if plan.plannedStartAt else '—' }} - {{ plan.plannedEndAt.strftime('%H:%M') if plan.plannedEndAt else '—' }}</div></div></div></div>
+</div>
+
+{% if not plan._assignments %}
+<div class="alert alert-warning border-0">This sort plan has zero chute assignments.</div>
+{% endif %}
+
+<div class="card border-0 shadow-sm">
+  <div class="card-header bg-white fw-semibold py-2 small">Chute Assignments</div>
+  <div class="table-responsive">
+    <table class="table table-sm align-middle mb-0">
+      <thead class="table-light">
+        <tr>
+          <th>Chute</th>
+          <th>Destination Type</th>
+          <th>Destination</th>
+          <th>Service Strategy</th>
+          <th>Planned Volume</th>
+          <th>Actual Volume</th>
+          <th>Priority</th>
+          <th>Status</th>
+          <th class="text-end">Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for assignment in plan._assignments %}
+        <tr class="{% if assignment._chute and assignment._chute.status in ['BLOCKED', 'MAINTENANCE'] %}table-danger{% elif assignment.sortDestinationType in ['OVERFLOW', 'MANUAL_BIN'] %}table-warning{% endif %}">
+          <td>
+            <span class="font-monospace">{{ assignment._chute.chuteCode if assignment._chute else '—' }}</span>
+            {% if assignment._chute and assignment._chute.status in ['BLOCKED', 'MAINTENANCE'] %}
+              <span class="badge text-bg-danger ms-1">{{ assignment._chute.status }}</span>
+            {% endif %}
+          </td>
+          <td>{{ assignment.sortDestinationType }}</td>
+          <td>{{ assignment._destinationResolvedLabel or assignment.sortDestinationLabel or assignment.sortDestinationRefId or '—' }}</td>
+          <td>
+            <span class="badge {% if assignment.serviceStrategy == 'PREMIUM_PROTECTED' %}text-bg-info{% else %}text-bg-light{% endif %}">{{ assignment.serviceStrategy }}</span>
+          </td>
+          <td>{{ assignment.plannedVolume if assignment.plannedVolume is not none else '—' }}</td>
+          <td>{{ assignment.actualVolume if assignment.actualVolume is not none else '—' }}</td>
+          <td>{{ assignment.priority if assignment.priority is not none else 0 }}</td>
+          <td><span class="badge text-bg-light">{{ assignment.status }}</span></td>
+          <td class="text-end">
+            <a class="btn btn-sm btn-outline-primary" href="{{ url_for('hub_ops.chute_assignment_edit', assignment_id=assignment._id) }}">Edit</a>
+          </td>
+        </tr>
+        {% else %}
+        <tr><td colspan="9" class="text-center text-muted py-4">No chute assignments configured.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

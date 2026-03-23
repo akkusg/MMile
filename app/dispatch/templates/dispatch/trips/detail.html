@@ -136,6 +136,161 @@
   </div>
 </div>
 
+<div class="card border-0 shadow-sm mb-4">
+  <div class="card-header bg-white fw-semibold py-2 small"><i class="bi bi-sign-turn-right me-2 text-primary"></i>Outbound Gate Assignment</div>
+  <div class="card-body small d-flex justify-content-between align-items-center flex-wrap gap-2">
+    <div>
+      {% if outbound_gate_assignment %}
+        <div><span class="text-muted">Gate:</span> <span class="font-monospace">{{ outbound_gate_assignment._gate.gateCode if outbound_gate_assignment._gate else '—' }}</span></div>
+        <div class="text-muted mt-1">{{ outbound_gate_assignment.status }} | {{ outbound_gate_assignment.plannedStartAt.strftime('%Y-%m-%d %H:%M') if outbound_gate_assignment.plannedStartAt else 'No planned window' }}</div>
+      {% else %}
+        <div class="text-muted">No outbound gate assigned.</div>
+      {% endif %}
+    </div>
+    <a class="btn btn-sm btn-outline-primary" href="{{ url_for('hub_ops.gate_assignment_new', tripId=trip._id) if not outbound_gate_assignment else url_for('hub_ops.gate_assignment_detail', assignment_id=outbound_gate_assignment._id) }}">{{ 'Assign Gate' if not outbound_gate_assignment else 'View Assignment' }}</a>
+  </div>
+</div>
+
+<div class="card border-0 shadow-sm mb-4">
+  <div class="card-header bg-white fw-semibold py-2 small d-flex justify-content-between align-items-center">
+    <span><i class="bi bi-boxes me-2 text-primary"></i>Related Load Units</span>
+    <a class="btn btn-sm btn-outline-primary" href="{{ url_for('dispatch.load_unit_new', tripId=trip._id) }}">Create Linked Load Unit</a>
+  </div>
+  {% if related_load_units %}
+  <div class="table-responsive">
+    <table class="table table-sm align-middle mb-0">
+      <thead class="table-light">
+        <tr>
+          <th>Load Unit</th>
+          <th>Type</th>
+          <th>Handling Mode</th>
+          <th>Status</th>
+          <th>Sealed</th>
+          <th>Parcel Count</th>
+          <th>Weight</th>
+          <th class="text-end">Details</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for unit in related_load_units %}
+        <tr>
+          <td class="font-monospace fw-semibold">{{ unit.loadUnitCode }}</td>
+          <td>{{ unit.loadUnitType }}</td>
+          <td>
+            <span class="badge bg-light text-dark">{{ unit.handlingMode or 'LOOSE' }}</span>
+            {% if unit.groupBarcode or unit.groupQrCode %}
+              <span class="badge bg-info-subtle text-info-emphasis ms-1">Labeled</span>
+            {% endif %}
+          </td>
+          <td>
+            {% if unit.currentStatus in ('MISSING', 'DAMAGED') %}
+              <span class="badge bg-danger">{{ unit.currentStatus }}</span>
+            {% elif unit.currentStatus == 'EXCEPTION_HOLD' %}
+              <span class="badge bg-warning text-dark">EXCEPTION_HOLD</span>
+            {% else %}
+              <span class="badge bg-secondary">{{ unit.currentStatus }}</span>
+            {% endif %}
+          </td>
+          <td>{{ 'Yes' if unit.sealed else 'No' }}</td>
+          <td>{{ unit.parcelCount if unit.parcelCount is not none else '—' }}</td>
+          <td>{{ '%.2f kg' | format(unit.weightKg) if unit.weightKg is not none else '—' }}</td>
+          <td class="text-end">
+            <a href="{{ url_for('dispatch.load_unit_detail', load_unit_id=unit._id) }}" class="btn btn-sm btn-outline-secondary"><i class="bi bi-eye"></i></a>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <div class="card-body small text-muted">No load units linked to this trip yet.</div>
+  {% endif %}
+</div>
+
+<div class="card border-0 shadow-sm mb-4">
+  <div class="card-header bg-white fw-semibold py-2 small"><i class="bi bi-clipboard2-check me-2 text-primary"></i>Outbound Readiness</div>
+  <div class="card-body">
+    {% set readiness_status = execution_check.readinessStatus if execution_check else 'NOT_READY' %}
+    <div class="d-flex justify-content-between align-items-start flex-wrap gap-2 mb-3">
+      <div>
+        {% if readiness_status == 'READY_FOR_DISPATCH' %}
+          <span class="badge bg-success fs-6">READY_FOR_DISPATCH</span>
+        {% elif readiness_status == 'BLOCKED' %}
+          <span class="badge bg-danger fs-6">BLOCKED</span>
+        {% elif readiness_status == 'PARTIALLY_READY' %}
+          <span class="badge bg-warning text-dark fs-6">PARTIALLY_READY</span>
+        {% else %}
+          <span class="badge bg-secondary fs-6">NOT_READY</span>
+        {% endif %}
+        {% if execution_check and execution_check._readinessReasons %}
+          <div class="small text-muted mt-2">{{ execution_check._readinessReasons | join(', ') }}</div>
+        {% endif %}
+      </div>
+      {% if not execution_check_editable %}
+        <div class="alert alert-warning py-1 px-2 small mb-0">Readiness is locked for trip status {{ trip.status }}. Only notes can be updated.</div>
+      {% endif %}
+    </div>
+
+    <form method="POST" action="{{ url_for('dispatch.trip_update_execution_check', trip_id=trip._id) }}">
+      <div class="row g-3 mb-3">
+        <div class="col-md-2"><div class="form-check"><input class="form-check-input" type="checkbox" id="vehicleReady" name="vehicleReady" {% if execution_check_form_data.vehicleReady %}checked{% endif %} {% if not execution_check_editable %}disabled{% endif %}><label class="form-check-label" for="vehicleReady">Vehicle Ready</label></div></div>
+        <div class="col-md-2"><div class="form-check"><input class="form-check-input" type="checkbox" id="driverReady" name="driverReady" {% if execution_check_form_data.driverReady %}checked{% endif %} {% if not execution_check_editable %}disabled{% endif %}><label class="form-check-label" for="driverReady">Driver Ready</label></div></div>
+        <div class="col-md-2"><div class="form-check"><input class="form-check-input" type="checkbox" id="gateReady" name="gateReady" {% if execution_check_form_data.gateReady %}checked{% endif %} {% if not execution_check_editable %}disabled{% endif %}><label class="form-check-label" for="gateReady">Gate Ready</label></div></div>
+        <div class="col-md-3"><div class="form-check"><input class="form-check-input" type="checkbox" id="documentsReady" name="documentsReady" {% if execution_check_form_data.documentsReady %}checked{% endif %} {% if not execution_check_editable %}disabled{% endif %}><label class="form-check-label" for="documentsReady">Documents Ready</label></div></div>
+        <div class="col-md-3"><div class="form-check"><input class="form-check-input" type="checkbox" id="sealApplied" name="sealApplied" {% if execution_check_form_data.sealApplied %}checked{% endif %} {% if not execution_check_editable %}disabled{% endif %}><label class="form-check-label" for="sealApplied">Seal Applied</label></div></div>
+      </div>
+
+      <div class="row g-3 mb-3">
+        <div class="col-md-3">
+          <label class="form-label small" for="manifestClosureStatus">Manifest Closure</label>
+          <select class="form-select form-select-sm" id="manifestClosureStatus" name="manifestClosureStatus" {% if not execution_check_editable %}disabled{% endif %}>
+            {% for value in manifest_status_values %}
+            <option value="{{ value }}" {% if execution_check_form_data.manifestClosureStatus == value %}selected{% endif %}>{{ value }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="col-md-3">
+          <label class="form-label small" for="loadCompletenessStatus">Load Completeness</label>
+          <select class="form-select form-select-sm" id="loadCompletenessStatus" name="loadCompletenessStatus" {% if not execution_check_editable %}disabled{% endif %}>
+            {% for value in load_status_values %}
+            <option value="{{ value }}" {% if execution_check_form_data.loadCompletenessStatus == value %}selected{% endif %}>{{ value }}</option>
+            {% endfor %}
+          </select>
+        </div>
+      </div>
+
+      <div class="mb-3">
+        <div class="small fw-semibold mb-2">Checklist</div>
+        <div class="row g-2">
+          {% for code, label in execution_check_item_defs %}
+          <div class="col-md-6">
+            <div class="border rounded p-2">
+              <div class="form-check">
+                <input class="form-check-input" type="checkbox" id="check_{{ code }}" name="check_{{ code }}" {% if execution_check_form_data['check_' ~ code] %}checked{% endif %} {% if not execution_check_editable %}disabled{% endif %}>
+                <label class="form-check-label small" for="check_{{ code }}">{{ label }}</label>
+              </div>
+              <input class="form-control form-control-sm mt-2" name="checkNote_{{ code }}" value="{{ execution_check_form_data['checkNote_' ~ code] }}" placeholder="Notes" {% if not execution_check_editable %}disabled{% endif %}>
+            </div>
+          </div>
+          {% endfor %}
+        </div>
+      </div>
+
+      <div class="mb-3">
+        <label class="form-label small" for="executionNotes">Notes</label>
+        <textarea class="form-control form-control-sm" id="executionNotes" name="notes" rows="2">{{ execution_check_form_data.notes }}</textarea>
+      </div>
+
+      {% if not execution_check_editable %}
+        <input type="hidden" name="manifestClosureStatus" value="{{ execution_check_form_data.manifestClosureStatus }}">
+        <input type="hidden" name="loadCompletenessStatus" value="{{ execution_check_form_data.loadCompletenessStatus }}">
+      {% endif %}
+
+      <button class="btn btn-sm btn-outline-primary" type="submit">Save Outbound Readiness</button>
+    </form>
+  </div>
+</div>
+
 <div class="row g-4">
   <div class="col-md-6">
     <div class="card border-0 shadow-sm h-100">

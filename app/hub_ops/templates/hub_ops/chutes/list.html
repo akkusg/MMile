@@ -1,0 +1,88 @@
+{% extends "base.html" %}
+{% block title %}Chutes{% endblock %}
+{% block content %}
+<div class="page-header d-flex justify-content-between align-items-center">
+  <div>
+    <h1 class="h4 mb-0"><i class="bi bi-filter-square me-2 text-primary"></i>Chutes</h1>
+    <div class="small text-muted mt-1">Sorter chute master data by facility.</div>
+  </div>
+  <a class="btn btn-primary" href="{{ url_for('hub_ops.chute_new') }}">New Chute</a>
+</div>
+
+<div class="card border-0 shadow-sm mb-4">
+  <div class="card-body">
+    <form method="GET" action="{{ url_for('hub_ops.chute_list') }}">
+      <div class="row g-3 align-items-end">
+        <div class="col-md-4">
+          <label class="form-label small" for="facilityId">Facility</label>
+          <select class="form-select form-select-sm" id="facilityId" name="facilityId">
+            <option value="">All facilities</option>
+            {% for facility in facilities %}
+            <option value="{{ facility._id }}" {% if filters.facilityId == facility._id | string %}selected{% endif %}>{{ facility.facilityCode }} - {{ facility.name }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="col-md-3">
+          <label class="form-label small" for="status">Status</label>
+          <select class="form-select form-select-sm" id="status" name="status">
+            <option value="">All</option>
+            {% for value in chute_statuses %}
+            <option value="{{ value }}" {% if filters.status == value %}selected{% endif %}>{{ value }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="col-md-3">
+          <label class="form-label small" for="isActive">Active</label>
+          <select class="form-select form-select-sm" id="isActive" name="isActive">
+            <option value="" {% if filters.isActive == '' %}selected{% endif %}>All</option>
+            <option value="1" {% if filters.isActive == '1' %}selected{% endif %}>Active</option>
+            <option value="0" {% if filters.isActive == '0' %}selected{% endif %}>Inactive</option>
+          </select>
+        </div>
+        <div class="col-md-2 d-flex gap-2">
+          <button class="btn btn-sm btn-primary" type="submit">Apply</button>
+          <a class="btn btn-sm btn-outline-secondary" href="{{ url_for('hub_ops.chute_list') }}">Reset</a>
+        </div>
+      </div>
+    </form>
+  </div>
+</div>
+
+<div class="card border-0 shadow-sm">
+  <div class="table-responsive">
+    <table class="table table-sm align-middle mb-0">
+      <thead class="table-light">
+        <tr>
+          <th>Chute Code</th>
+          <th>Facility</th>
+          <th>Sorter Zone</th>
+          <th>Sorter Name</th>
+          <th>Status</th>
+          <th>Max Capacity / Hour</th>
+          <th>Active</th>
+          <th class="text-end">Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for chute in chutes %}
+        <tr>
+          <td class="font-monospace fw-semibold">{{ chute.chuteCode }}</td>
+          <td>{{ chute._facility.facilityCode if chute._facility else '—' }}</td>
+          <td>{{ chute.sorterZone or '—' }}</td>
+          <td>{{ chute.sorterName or '—' }}</td>
+          <td><span class="badge {% if chute.status in ['BLOCKED', 'MAINTENANCE'] %}text-bg-danger{% elif chute.status == 'OCCUPIED' %}text-bg-warning{% else %}text-bg-success{% endif %}">{{ chute.status }}</span></td>
+          <td>{{ chute.maxCapacityPerHour if chute.maxCapacityPerHour is not none else '—' }}</td>
+          <td>{{ 'Yes' if chute.isActive else 'No' }}</td>
+          <td class="text-end d-flex justify-content-end gap-1">
+            <a class="btn btn-sm btn-outline-secondary" href="{{ url_for('hub_ops.chute_detail', chute_id=chute._id) }}">View</a>
+            <a class="btn btn-sm btn-outline-primary" href="{{ url_for('hub_ops.chute_edit', chute_id=chute._id) }}">Edit</a>
+          </td>
+        </tr>
+        {% else %}
+        <tr><td colspan="8" class="text-center text-muted py-4">No chutes found.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}
