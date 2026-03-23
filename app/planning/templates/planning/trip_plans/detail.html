@@ -1,0 +1,267 @@
+{% extends "base.html" %}
+{% block title %}{{ plan.tripPlanCode }} — Middle Mile{% endblock %}
+
+{% block content %}
+
+{# ── Status badge colours ── #}
+{% set status_color = {
+    'DRAFT':             'secondary',
+    'SYSTEM_PROPOSED':   'info',
+    'PLANNER_ADJUSTED':  'warning',
+    'APPROVED':          'success',
+    'PUBLISHED':         'primary',
+    'CANCELLED':         'danger',
+} %}
+
+{# ── Page header ── #}
+<div class="page-header d-flex justify-content-between align-items-center">
+  <div>
+    <nav aria-label="breadcrumb" class="mb-1">
+      <ol class="breadcrumb mb-0 small">
+        <li class="breadcrumb-item"><a href="{{ url_for('planning.cycle_list') }}">Planning Cycles</a></li>
+        <li class="breadcrumb-item">
+          <a href="{{ url_for('planning.cycle_detail', cycle_id=cycle._id) }}">{{ cycle.cycleCode }}</a>
+        </li>
+        <li class="breadcrumb-item active">{{ plan.tripPlanCode }}</li>
+      </ol>
+    </nav>
+    <h1 class="h4 mb-0 font-monospace">{{ plan.tripPlanCode }}</h1>
+  </div>
+  <div class="d-flex gap-2">
+    {% if trip %}
+    <a href="{{ url_for('dispatch.trip_detail', trip_id=trip._id) }}"
+       class="btn btn-outline-success btn-sm">
+      <i class="bi bi-truck me-1"></i>View Trip
+    </a>
+    {% else %}
+    <a href="{{ url_for('dispatch.trip_new_from_trip_plan', trip_plan_id=plan._id) }}"
+       class="btn btn-success btn-sm">
+      <i class="bi bi-plus-lg me-1"></i>Create Trip
+    </a>
+    {% endif %}
+    <a href="{{ url_for('planning.trip_plan_edit', cycle_id=cycle._id, plan_id=plan._id) }}"
+       class="btn btn-outline-primary btn-sm">
+      <i class="bi bi-pencil me-1"></i>Edit
+    </a>
+  </div>
+</div>
+
+{% include '_flash_messages.html' %}
+
+<div class="card border-0 shadow-sm mb-4">
+  <div class="card-body py-2 d-flex justify-content-between align-items-center">
+    <div class="small">
+      <span class="text-muted">Dispatch Handoff:</span>
+      {% if trip %}
+        <span class="badge bg-success-subtle text-success-emphasis ms-1">Trip Created</span>
+        <span class="font-monospace ms-2">{{ trip.tripCode }}</span>
+      {% else %}
+        <span class="badge bg-warning-subtle text-warning-emphasis ms-1">Not Created</span>
+      {% endif %}
+    </div>
+    {% if not trip %}
+      <a href="{{ url_for('dispatch.trip_new_from_trip_plan', trip_plan_id=plan._id) }}"
+         class="btn btn-sm btn-success">
+        <i class="bi bi-plus-lg me-1"></i>Create Trip
+      </a>
+    {% endif %}
+  </div>
+</div>
+
+{# ── Top stat cards ── #}
+<div class="row g-3 mb-4">
+  <div class="col-md-3">
+    <div class="card border-0 shadow-sm h-100">
+      <div class="card-body">
+        <div class="text-muted small mb-1">Status</div>
+        {% set sc = status_color.get(plan.status, 'secondary') %}
+        <span class="badge bg-{{ sc }}-subtle text-{{ sc }}-emphasis fs-6">
+          {{ plan.status | replace('_', ' ') | title }}
+        </span>
+      </div>
+    </div>
+  </div>
+  <div class="col-md-3">
+    <div class="card border-0 shadow-sm h-100">
+      <div class="card-body">
+        <div class="text-muted small mb-1">Service Strategy</div>
+        <div class="fw-semibold">
+          {{ plan.serviceStrategy | replace('_', ' ') | title if plan.serviceStrategy else '—' }}
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="col-md-3">
+    <div class="card border-0 shadow-sm h-100">
+      <div class="card-body">
+        <div class="text-muted small mb-1">Lane</div>
+        <div class="fw-semibold font-monospace">
+          {% if plan._lane %}{{ plan._lane.laneCode }}{% else %}—{% endif %}
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="col-md-3">
+    <div class="card border-0 shadow-sm h-100">
+      <div class="card-body">
+        <div class="text-muted small mb-1">Vehicle Type</div>
+        <div class="fw-semibold">{{ plan.vehicleTypeName or '—' }}</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="row g-4">
+
+  {# ── Routing ── #}
+  <div class="col-md-6">
+    <div class="card border-0 shadow-sm h-100">
+      <div class="card-header bg-white fw-semibold py-2 small">
+        <i class="bi bi-arrow-left-right me-2 text-primary"></i>Routing
+      </div>
+      <div class="card-body">
+        <div class="d-flex align-items-center gap-3">
+          <div class="text-center">
+            <div class="text-muted small mb-1">Origin</div>
+            {% if plan._originFacility %}
+              <div class="fw-bold font-monospace fs-5">{{ plan._originFacility.facilityCode }}</div>
+              <div class="text-muted small">{{ plan._originFacility.name }}</div>
+            {% else %}
+              <span class="text-muted">—</span>
+            {% endif %}
+          </div>
+          <div class="flex-grow-1 text-center text-muted">
+            <i class="bi bi-arrow-right fs-3"></i>
+          </div>
+          <div class="text-center">
+            <div class="text-muted small mb-1">Destination</div>
+            {% if plan._destinationFacility %}
+              <div class="fw-bold font-monospace fs-5">{{ plan._destinationFacility.facilityCode }}</div>
+              <div class="text-muted small">{{ plan._destinationFacility.name }}</div>
+            {% else %}
+              <span class="text-muted">—</span>
+            {% endif %}
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  {# ── Schedule ── #}
+  <div class="col-md-6">
+    <div class="card border-0 shadow-sm h-100">
+      <div class="card-header bg-white fw-semibold py-2 small">
+        <i class="bi bi-clock me-2 text-primary"></i>Schedule
+      </div>
+      <div class="card-body">
+        <dl class="row mb-0 small">
+          <dt class="col-sm-5 text-muted fw-normal">Planned Departure</dt>
+          <dd class="col-sm-7 font-monospace">
+            {{ plan.plannedDepartureAt.strftime('%Y-%m-%d %H:%M') if plan.plannedDepartureAt else '—' }}
+          </dd>
+          <dt class="col-sm-5 text-muted fw-normal">Planned Arrival</dt>
+          <dd class="col-sm-7 font-monospace">
+            {{ plan.plannedArrivalAt.strftime('%Y-%m-%d %H:%M') if plan.plannedArrivalAt else '—' }}
+          </dd>
+          <dt class="col-sm-5 text-muted fw-normal">Required Wave</dt>
+          <dd class="col-sm-7 mb-0">
+            {% if plan.requiredArrivalWaveCode %}
+              <span class="badge bg-warning-subtle text-warning-emphasis font-monospace">
+                {{ plan.requiredArrivalWaveCode }}
+              </span>
+            {% else %}
+              —
+            {% endif %}
+          </dd>
+        </dl>
+      </div>
+    </div>
+  </div>
+
+  {# ── Capacity ── #}
+  <div class="col-md-6">
+    <div class="card border-0 shadow-sm h-100">
+      <div class="card-header bg-white fw-semibold py-2 small">
+        <i class="bi bi-box-seam me-2 text-primary"></i>Capacity
+      </div>
+      <div class="card-body">
+        <dl class="row mb-0 small">
+          <dt class="col-sm-5 text-muted fw-normal">Weight</dt>
+          <dd class="col-sm-7">
+            {{ '%.2f kg' | format(plan.plannedWeightKg) if plan.plannedWeightKg is not none else '—' }}
+          </dd>
+          <dt class="col-sm-5 text-muted fw-normal">Volume</dt>
+          <dd class="col-sm-7">
+            {{ '%.3f m³' | format(plan.plannedVolumeM3) if plan.plannedVolumeM3 is not none else '—' }}
+          </dd>
+          <dt class="col-sm-5 text-muted fw-normal">Load Units</dt>
+          <dd class="col-sm-7">
+            {{ plan.plannedLoadUnits if plan.plannedLoadUnits is not none else '—' }}
+          </dd>
+          <dt class="col-sm-5 text-muted fw-normal">Parcel Count</dt>
+          <dd class="col-sm-7">
+            {{ plan.plannedParcelCount if plan.plannedParcelCount is not none else '—' }}
+          </dd>
+          <dt class="col-sm-5 text-muted fw-normal">Target Load Factor</dt>
+          <dd class="col-sm-7 mb-0">
+            {% if plan.targetLoadFactor is not none %}
+              <div class="d-flex align-items-center gap-2">
+                <div class="progress flex-grow-1" style="height: 6px; max-width: 100px;">
+                  <div class="progress-bar bg-primary"
+                       style="width: {{ (plan.targetLoadFactor * 100) | round | int }}%">
+                  </div>
+                </div>
+                <span>{{ '%.0f%%' | format(plan.targetLoadFactor * 100) }}</span>
+              </div>
+            {% else %}
+              —
+            {% endif %}
+          </dd>
+        </dl>
+      </div>
+    </div>
+  </div>
+
+  {# ── Audit & planning cycle ── #}
+  <div class="col-md-6">
+    <div class="card border-0 shadow-sm h-100">
+      <div class="card-header bg-white fw-semibold py-2 small">
+        <i class="bi bi-calendar3 me-2 text-primary"></i>Planning Cycle
+      </div>
+      <div class="card-body small">
+        <dl class="row mb-0">
+          <dt class="col-sm-5 text-muted fw-normal">Cycle</dt>
+          <dd class="col-sm-7">
+            <a href="{{ url_for('planning.cycle_detail', cycle_id=cycle._id) }}"
+               class="font-monospace text-decoration-none">{{ cycle.cycleCode }}</a>
+          </dd>
+          <dt class="col-sm-5 text-muted fw-normal">Cycle Date</dt>
+          <dd class="col-sm-7">
+            {{ cycle.planningDate.strftime('%Y-%m-%d') if cycle.planningDate else '—' }}
+          </dd>
+          <dt class="col-sm-5 text-muted fw-normal">Created at</dt>
+          <dd class="col-sm-7">
+            {{ plan.createdAt.strftime('%Y-%m-%d %H:%M') if plan.createdAt else '—' }}
+          </dd>
+          <dt class="col-sm-5 text-muted fw-normal">Updated at</dt>
+          <dd class="col-sm-7 mb-0">
+            {{ plan.updatedAt.strftime('%Y-%m-%d %H:%M') if plan.updatedAt else '—' }}
+          </dd>
+        </dl>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+{# ── Planning notes ── #}
+{% if plan.planningNotes %}
+<div class="card border-0 shadow-sm mt-4">
+  <div class="card-header bg-white fw-semibold py-2 small">
+    <i class="bi bi-chat-left-text me-2 text-primary"></i>Planning Notes
+  </div>
+  <div class="card-body small">{{ plan.planningNotes }}</div>
+</div>
+{% endif %}
+
+{% endblock %}

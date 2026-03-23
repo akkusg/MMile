@@ -1,0 +1,232 @@
+{% extends "base.html" %}
+{% set page_title = 'Edit ' ~ facility.name if facility else 'New Facility' %}
+{% block title %}{{ page_title }} — Middle Mile{% endblock %}
+
+{% block content %}
+
+{# ── Page header ── #}
+<div class="page-header d-flex justify-content-between align-items-center">
+  <div>
+    <nav aria-label="breadcrumb" class="mb-1">
+      <ol class="breadcrumb mb-0 small">
+        <li class="breadcrumb-item"><a href="{{ url_for('network.facility_list') }}">Facilities</a></li>
+        {% if facility %}
+          <li class="breadcrumb-item">
+            <a href="{{ url_for('network.facility_detail', facility_id=facility._id) }}">{{ facility.facilityCode }}</a>
+          </li>
+          <li class="breadcrumb-item active">Edit</li>
+        {% else %}
+          <li class="breadcrumb-item active">New</li>
+        {% endif %}
+      </ol>
+    </nav>
+    <h1 class="h4 mb-0">
+      {% if facility %}
+        <i class="bi bi-pencil me-2 text-primary"></i>Edit Facility
+      {% else %}
+        <i class="bi bi-plus-circle me-2 text-primary"></i>New Facility
+      {% endif %}
+    </h1>
+  </div>
+</div>
+
+<form method="POST" action="{{ action_url }}" novalidate>
+
+  {# ═══════════════════════════════════════
+     Section 1 — Basic Information
+  ═══════════════════════════════════════ #}
+  <div class="card border-0 shadow-sm mb-4">
+    <div class="card-header bg-white fw-semibold py-2">
+      <i class="bi bi-info-circle me-2 text-primary"></i>Basic Information
+    </div>
+    <div class="card-body">
+      <div class="row g-3">
+
+        <div class="col-md-3">
+          <label for="facilityCode" class="form-label">
+            Facility Code <span class="text-danger">*</span>
+          </label>
+          <input type="text" class="form-control font-monospace text-uppercase"
+                 id="facilityCode" name="facilityCode"
+                 value="{{ form_data.get('facilityCode', '') }}"
+                 placeholder="e.g. BUH-HUB-01"
+                 maxlength="20" required>
+          <div class="form-text">Unique identifier. Stored as uppercase.</div>
+        </div>
+
+        <div class="col-md-5">
+          <label for="name" class="form-label">
+            Name <span class="text-danger">*</span>
+          </label>
+          <input type="text" class="form-control"
+                 id="name" name="name"
+                 value="{{ form_data.get('name', '') }}"
+                 placeholder="e.g. Bucharest Hub" required>
+        </div>
+
+        <div class="col-md-3">
+          <label for="facilityType" class="form-label">
+            Type <span class="text-danger">*</span>
+          </label>
+          <select class="form-select" id="facilityType" name="facilityType" required>
+            <option value="">— Select type —</option>
+            {% for ft in facility_types %}
+            <option value="{{ ft.value }}"
+              {% if form_data.get('facilityType') == ft.value %}selected{% endif %}>
+              {{ ft.value | replace('_', ' ') | title }}
+            </option>
+            {% endfor %}
+          </select>
+        </div>
+
+        <div class="col-md-1 d-flex align-items-end pb-1">
+          <div class="form-check">
+            <input class="form-check-input" type="checkbox"
+                   id="isActive" name="isActive"
+                   {% if form_data.get('isActive', True) %}checked{% endif %}>
+            <label class="form-check-label" for="isActive">Active</label>
+          </div>
+        </div>
+
+      </div>
+    </div>
+  </div>
+
+  {# ═══════════════════════════════════════
+     Section 2 — Location
+  ═══════════════════════════════════════ #}
+  <div class="card border-0 shadow-sm mb-4">
+    <div class="card-header bg-white fw-semibold py-2">
+      <i class="bi bi-geo-alt me-2 text-primary"></i>Location
+    </div>
+    <div class="card-body">
+      <div class="row g-3">
+
+        <div class="col-md-2">
+          <label for="countryCode" class="form-label">
+            Country Code <span class="text-danger">*</span>
+          </label>
+          <input type="text" class="form-control text-uppercase"
+                 id="countryCode" name="countryCode"
+                 value="{{ form_data.get('countryCode', '') }}"
+                 placeholder="RO" maxlength="2" required>
+          <div class="form-text">ISO 3166-1 alpha-2</div>
+        </div>
+
+        <div class="col-md-3">
+          <label for="city" class="form-label">
+            City <span class="text-danger">*</span>
+          </label>
+          <input type="text" class="form-control"
+                 id="city" name="city"
+                 value="{{ form_data.get('city', '') }}"
+                 placeholder="e.g. Bucharest" required>
+        </div>
+
+        <div class="col-md-7">
+          <label for="address" class="form-label">Address</label>
+          <input type="text" class="form-control"
+                 id="address" name="address"
+                 value="{{ form_data.get('address', '') }}"
+                 placeholder="Street address">
+        </div>
+
+        <div class="col-md-4">
+          <label for="timezone" class="form-label">Timezone</label>
+          <input type="text" class="form-control"
+                 id="timezone" name="timezone"
+                 value="{{ form_data.get('timezone', '') }}"
+                 placeholder="e.g. Europe/Bucharest">
+          <div class="form-text">IANA timezone name</div>
+        </div>
+
+        <div class="col-md-2">
+          <label for="latitude" class="form-label">Latitude</label>
+          <input type="number" step="any" class="form-control"
+                 id="latitude" name="latitude"
+                 value="{{ form_data.get('latitude', '') }}"
+                 placeholder="44.4268">
+        </div>
+
+        <div class="col-md-2">
+          <label for="longitude" class="form-label">Longitude</label>
+          <input type="number" step="any" class="form-control"
+                 id="longitude" name="longitude"
+                 value="{{ form_data.get('longitude', '') }}"
+                 placeholder="26.1025">
+        </div>
+
+      </div>
+    </div>
+  </div>
+
+  {# ═══════════════════════════════════════
+     Section 3 — Operational Defaults
+  ═══════════════════════════════════════ #}
+  <div class="card border-0 shadow-sm mb-4">
+    <div class="card-header bg-white fw-semibold py-2">
+      <i class="bi bi-clock me-2 text-primary"></i>Operational Defaults
+    </div>
+    <div class="card-body">
+      <div class="row g-3">
+
+        <div class="col-md-3">
+          <label for="defaultInboundCutoffTime" class="form-label">
+            Inbound Cutoff
+          </label>
+          <input type="time" class="form-control"
+                 id="defaultInboundCutoffTime" name="defaultInboundCutoffTime"
+                 value="{{ form_data.get('defaultInboundCutoffTime', '') }}">
+          <div class="form-text">Latest time for inbound arrivals</div>
+        </div>
+
+        <div class="col-md-3">
+          <label for="defaultOutboundCutoffTime" class="form-label">
+            Outbound Cutoff
+          </label>
+          <input type="time" class="form-control"
+                 id="defaultOutboundCutoffTime" name="defaultOutboundCutoffTime"
+                 value="{{ form_data.get('defaultOutboundCutoffTime', '') }}">
+          <div class="form-text">Latest time for outbound dispatch</div>
+        </div>
+
+        <div class="col-md-3">
+          <label for="defaultSortWindowStart" class="form-label">
+            Sort Window Start
+          </label>
+          <input type="time" class="form-control"
+                 id="defaultSortWindowStart" name="defaultSortWindowStart"
+                 value="{{ form_data.get('defaultSortWindowStart', '') }}">
+        </div>
+
+        <div class="col-md-3">
+          <label for="defaultSortWindowEnd" class="form-label">
+            Sort Window End
+          </label>
+          <input type="time" class="form-control"
+                 id="defaultSortWindowEnd" name="defaultSortWindowEnd"
+                 value="{{ form_data.get('defaultSortWindowEnd', '') }}">
+        </div>
+
+      </div>
+    </div>
+  </div>
+
+  {# ── Submit ── #}
+  <div class="d-flex gap-2">
+    <button type="submit" class="btn btn-primary">
+      <i class="bi bi-check-lg me-1"></i>
+      {% if facility %}Save Changes{% else %}Create Facility{% endif %}
+    </button>
+    {% if facility %}
+      <a href="{{ url_for('network.facility_detail', facility_id=facility._id) }}"
+         class="btn btn-outline-secondary">Cancel</a>
+    {% else %}
+      <a href="{{ url_for('network.facility_list') }}"
+         class="btn btn-outline-secondary">Cancel</a>
+    {% endif %}
+  </div>
+
+</form>
+
+{% endblock %}

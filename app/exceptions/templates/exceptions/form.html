@@ -1,0 +1,140 @@
+{% extends "base.html" %}
+{% block title %}New Exception Case — Middle Mile{% endblock %}
+
+{% block content %}
+
+<div class="page-header d-flex justify-content-between align-items-center">
+  <div>
+    <nav aria-label="breadcrumb" class="mb-1">
+      <ol class="breadcrumb mb-0 small">
+        <li class="breadcrumb-item"><a href="{{ url_for('exceptions.index') }}">Exception Cases</a></li>
+        <li class="breadcrumb-item active">New</li>
+      </ol>
+    </nav>
+    <h1 class="h4 mb-0"><i class="bi bi-plus-circle me-2 text-warning"></i>New Exception Case</h1>
+  </div>
+</div>
+
+{% include '_flash_messages.html' %}
+
+<form method="POST" action="{{ action_url }}" novalidate>
+  <div class="card border-0 shadow-sm mb-4">
+    <div class="card-header bg-white fw-semibold py-2"><i class="bi bi-info-circle me-2 text-primary"></i>Case Identity</div>
+    <div class="card-body">
+      <div class="row g-3">
+        <div class="col-md-3">
+          <label class="form-label" for="caseCode">Case Code <span class="text-danger">*</span></label>
+          <input class="form-control font-monospace text-uppercase" id="caseCode" name="caseCode" value="{{ form_data.get('caseCode','') }}" required maxlength="40">
+        </div>
+        <div class="col-md-3">
+          <label class="form-label" for="caseType">Case Type <span class="text-danger">*</span></label>
+          <select id="caseType" name="caseType" class="form-select" required>
+            <option value="">Select type</option>
+            {% for v in case_types %}
+            <option value="{{ v }}" {% if form_data.get('caseType') == v %}selected{% endif %}>{{ v | replace('_', ' ') | title }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="col-md-2">
+          <label class="form-label" for="severity">Severity <span class="text-danger">*</span></label>
+          <select id="severity" name="severity" class="form-select" required>
+            {% for v in severities %}
+            <option value="{{ v }}" {% if form_data.get('severity') == v %}selected{% endif %}>{{ v }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="col-md-2">
+          <label class="form-label" for="status">Status <span class="text-danger">*</span></label>
+          <select id="status" name="status" class="form-select" required>
+            {% for v in statuses %}
+            <option value="{{ v }}" {% if form_data.get('status') == v %}selected{% endif %}>{{ v | replace('_', ' ') | title }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="col-md-2">
+          <label class="form-label" for="detectedByType">Detected By <span class="text-danger">*</span></label>
+          <select id="detectedByType" name="detectedByType" class="form-select" required>
+            {% for v in detected_by_types %}
+            <option value="{{ v }}" {% if form_data.get('detectedByType') == v %}selected{% endif %}>{{ v }}</option>
+            {% endfor %}
+          </select>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="card border-0 shadow-sm mb-4">
+    <div class="card-header bg-white fw-semibold py-2"><i class="bi bi-link-45deg me-2 text-primary"></i>Linked Entities (Optional)</div>
+    <div class="card-body">
+      <div class="row g-3">
+        <div class="col-md-4">
+          <label class="form-label" for="tripId">Linked Trip</label>
+          <select id="tripId" name="tripId" class="form-select">
+            <option value="">None</option>
+            {% for t in trips %}
+            <option value="{{ t._id }}" {% if form_data.get('tripId') == t._id | string %}selected{% endif %}>{{ t.tripCode }} — {{ t.status | replace('_',' ') | title }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="col-md-4">
+          <label class="form-label" for="facilityId">Linked Facility</label>
+          <select id="facilityId" name="facilityId" class="form-select">
+            <option value="">None</option>
+            {% for f in facilities %}
+            <option value="{{ f._id }}" {% if form_data.get('facilityId') == f._id | string %}selected{% endif %}>{{ f.facilityCode }} — {{ f.name }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="col-md-2">
+          <label class="form-label" for="loadUnitId">Load Unit Id</label>
+          <input class="form-control" id="loadUnitId" name="loadUnitId" value="{{ form_data.get('loadUnitId','') }}">
+        </div>
+        <div class="col-md-2">
+          <label class="form-label" for="shipmentId">Shipment Id</label>
+          <input class="form-control" id="shipmentId" name="shipmentId" value="{{ form_data.get('shipmentId','') }}">
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="card border-0 shadow-sm mb-4">
+    <div class="card-header bg-white fw-semibold py-2"><i class="bi bi-clock me-2 text-primary"></i>Detection & Ownership</div>
+    <div class="card-body">
+      <div class="row g-3">
+        <div class="col-md-3">
+          <label class="form-label" for="detectedAt">Detected At <span class="text-danger">*</span></label>
+          <input type="datetime-local" class="form-control" id="detectedAt" name="detectedAt" value="{{ form_data.get('detectedAt','') }}" required>
+        </div>
+        <div class="col-md-3">
+          <label class="form-label" for="assignedTo">Assigned To</label>
+          <input class="form-control" id="assignedTo" name="assignedTo" value="{{ form_data.get('assignedTo','') }}" maxlength="120">
+        </div>
+        <div class="col-md-3">
+          <label class="form-label" for="rootCauseCode">Root Cause Code</label>
+          <input class="form-control" id="rootCauseCode" name="rootCauseCode" value="{{ form_data.get('rootCauseCode','') }}" maxlength="50">
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="card border-0 shadow-sm mb-4">
+    <div class="card-header bg-white fw-semibold py-2"><i class="bi bi-chat-left-text me-2 text-primary"></i>Description</div>
+    <div class="card-body">
+      <div class="mb-3">
+        <label class="form-label" for="summary">Summary <span class="text-danger">*</span></label>
+        <input class="form-control" id="summary" name="summary" value="{{ form_data.get('summary','') }}" required maxlength="240">
+      </div>
+      <div>
+        <label class="form-label" for="details">Details</label>
+        <textarea class="form-control" id="details" name="details" rows="4">{{ form_data.get('details','') }}</textarea>
+      </div>
+    </div>
+  </div>
+
+  <div class="d-flex gap-2">
+    <button class="btn btn-primary" type="submit"><i class="bi bi-check-lg me-1"></i>Create Exception Case</button>
+    <a class="btn btn-outline-secondary" href="{{ url_for('exceptions.index') }}">Cancel</a>
+  </div>
+</form>
+
+{% endblock %}

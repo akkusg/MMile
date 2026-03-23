@@ -1,0 +1,152 @@
+{% extends "base.html" %}
+{% block title %}Hub Ops - {{ trip.tripCode }}{% endblock %}
+{% block content %}
+<div class="page-header d-flex justify-content-between align-items-center">
+  <div>
+    <nav aria-label="breadcrumb" class="mb-1">
+      <ol class="breadcrumb mb-0 small">
+        <li class="breadcrumb-item"><a href="{{ url_for('hub_ops.inbound_board') }}">Inbound Board</a></li>
+        <li class="breadcrumb-item active">{{ trip.tripCode }}</li>
+      </ol>
+    </nav>
+    <h1 class="h4 mb-0 font-monospace">{{ trip.tripCode }}</h1>
+    <div class="small text-muted mt-1">Receiving and reconciliation workflow</div>
+  </div>
+  <div class="d-flex gap-2">
+    <a class="btn btn-outline-secondary btn-sm" href="{{ url_for('dispatch.trip_detail', trip_id=trip._id) }}">Dispatch Detail</a>
+    <a class="btn btn-outline-secondary btn-sm" href="{{ url_for('hub_ops.inbound_board') }}">Back to Board</a>
+  </div>
+</div>
+
+<div class="row g-3 mb-4">
+  <div class="col-md-3"><div class="card border-0 shadow-sm h-100"><div class="card-body"><div class="text-muted small">Current Status</div><div><span class="badge text-bg-light fs-6">{{ trip.status }}</span></div></div></div></div>
+  <div class="col-md-3"><div class="card border-0 shadow-sm h-100"><div class="card-body"><div class="text-muted small">Live Execution</div><div><span class="badge {% if trip.liveExecutionStatus in at_risk_live_statuses %}text-bg-danger{% else %}text-bg-info{% endif %} fs-6">{{ trip.liveExecutionStatus or '—' }}</span></div></div></div></div>
+  <div class="col-md-3"><div class="card border-0 shadow-sm h-100"><div class="card-body"><div class="text-muted small">Planned Arrival</div><div>{{ trip.plannedArrivalAt.strftime('%Y-%m-%d %H:%M') if trip.plannedArrivalAt else '—' }}</div></div></div></div>
+  <div class="col-md-3"><div class="card border-0 shadow-sm h-100"><div class="card-body"><div class="text-muted small">Actual Arrival</div><div>{{ trip.actualArrivalAt.strftime('%Y-%m-%d %H:%M') if trip.actualArrivalAt else '—' }}</div></div></div></div>
+</div>
+
+<div class="row g-4 mb-4">
+  <div class="col-md-6">
+    <div class="card border-0 shadow-sm h-100">
+      <div class="card-header bg-white fw-semibold py-2 small"><i class="bi bi-truck me-2 text-primary"></i>Trip Summary</div>
+      <div class="card-body small">
+        <dl class="row mb-0">
+          <dt class="col-sm-5 text-muted fw-normal">Origin</dt><dd class="col-sm-7 font-monospace">{{ trip._originFacility.facilityCode if trip._originFacility else '—' }}</dd>
+          <dt class="col-sm-5 text-muted fw-normal">Destination</dt><dd class="col-sm-7 font-monospace">{{ trip._destinationFacility.facilityCode if trip._destinationFacility else '—' }}</dd>
+          <dt class="col-sm-5 text-muted fw-normal">Carrier</dt><dd class="col-sm-7">{{ trip.carrierName or '—' }}</dd>
+          <dt class="col-sm-5 text-muted fw-normal">Driver</dt><dd class="col-sm-7">{{ trip.driverName or '—' }}</dd>
+          <dt class="col-sm-5 text-muted fw-normal">Seal</dt><dd class="col-sm-7">{{ trip.sealNo or '—' }}</dd>
+        </dl>
+      </div>
+    </div>
+  </div>
+  <div class="col-md-6">
+    <div class="card border-0 shadow-sm h-100">
+      <div class="card-header bg-white fw-semibold py-2 small"><i class="bi bi-box-seam me-2 text-primary"></i>Planned Metrics</div>
+      <div class="card-body small">
+        <dl class="row mb-0">
+          <dt class="col-sm-6 text-muted fw-normal">Expected Load Units</dt><dd class="col-sm-6">{{ trip.plannedLoadUnits if trip.plannedLoadUnits is not none else '—' }}</dd>
+          <dt class="col-sm-6 text-muted fw-normal">Expected Parcels</dt><dd class="col-sm-6">{{ trip.plannedParcelCount if trip.plannedParcelCount is not none else '—' }}</dd>
+          <dt class="col-sm-6 text-muted fw-normal">Recorded Actual Load Units</dt><dd class="col-sm-6">{{ trip.actualLoadUnits if trip.actualLoadUnits is not none else '—' }}</dd>
+          <dt class="col-sm-6 text-muted fw-normal">Recorded Actual Parcels</dt><dd class="col-sm-6">{{ trip.actualParcelCount if trip.actualParcelCount is not none else '—' }}</dd>
+        </dl>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="card border-0 shadow-sm mb-4">
+  <div class="card-header bg-white fw-semibold py-2 small"><i class="bi bi-arrow-repeat me-2 text-primary"></i>Receiving Lifecycle</div>
+  <div class="card-body">
+    <div class="small text-muted mb-2">Allowed next actions: {{ allowed_actions | join(', ') if allowed_actions else 'none' }}</div>
+    {% if allowed_actions %}
+    <div class="d-flex flex-wrap gap-2">
+      {% for action in allowed_actions %}
+      <form method="POST" action="{{ url_for('hub_ops.trip_transition', trip_id=trip._id) }}">
+        <input type="hidden" name="targetStatus" value="{{ action }}">
+        <button type="submit" class="btn btn-sm btn-outline-primary">{{ action | replace('_', ' ') | title }}</button>
+      </form>
+      {% endfor %}
+    </div>
+    {% else %}
+    <div class="alert alert-secondary small mb-0">No receiving actions are available from the current trip status.</div>
+    {% endif %}
+  </div>
+</div>
+
+<div class="row g-4">
+  <div class="col-lg-8">
+    <div class="card border-0 shadow-sm">
+      <div class="card-header bg-white fw-semibold py-2 small"><i class="bi bi-clipboard-check me-2 text-primary"></i>Reconciliation</div>
+      <div class="card-body">
+        <form method="POST" action="{{ url_for('hub_ops.reconciliation_save', trip_id=trip._id) }}">
+          <div class="row g-3">
+            <div class="col-md-3">
+              <label for="reconciliationStatus" class="form-label">Status</label>
+              <select id="reconciliationStatus" name="reconciliationStatus" class="form-select">
+                {% for value in reconciliation_statuses %}
+                <option value="{{ value }}" {% if form_data.reconciliationStatus == value %}selected{% endif %}>{{ value | replace('_', ' ') | title }}</option>
+                {% endfor %}
+              </select>
+            </div>
+            <div class="col-md-3">
+              <label for="expectedLoadUnits" class="form-label">Expected Load Units</label>
+              <input id="expectedLoadUnits" name="expectedLoadUnits" class="form-control" type="number" min="0" step="1" value="{{ form_data.expectedLoadUnits }}">
+            </div>
+            <div class="col-md-3">
+              <label for="actualLoadUnits" class="form-label">Actual Load Units</label>
+              <input id="actualLoadUnits" name="actualLoadUnits" class="form-control" type="number" min="0" step="1" value="{{ form_data.actualLoadUnits }}">
+            </div>
+            <div class="col-md-3">
+              <label for="expectedParcelCount" class="form-label">Expected Parcels</label>
+              <input id="expectedParcelCount" name="expectedParcelCount" class="form-control" type="number" min="0" step="1" value="{{ form_data.expectedParcelCount }}">
+            </div>
+            <div class="col-md-3">
+              <label for="actualParcelCount" class="form-label">Actual Parcels</label>
+              <input id="actualParcelCount" name="actualParcelCount" class="form-control" type="number" min="0" step="1" value="{{ form_data.actualParcelCount }}">
+            </div>
+            <div class="col-md-4">
+              <label for="discrepancyType" class="form-label">Discrepancy Type</label>
+              <select id="discrepancyType" name="discrepancyType" class="form-select">
+                <option value="">None</option>
+                {% for value in discrepancy_types %}
+                <option value="{{ value }}" {% if form_data.discrepancyType == value %}selected{% endif %}>{{ value | replace('_', ' ') | title }}</option>
+                {% endfor %}
+              </select>
+              <div class="form-text">Required when expected and actual values differ.</div>
+            </div>
+            <div class="col-md-12">
+              <label for="notes" class="form-label">Notes</label>
+              <textarea id="notes" name="notes" rows="4" class="form-control">{{ form_data.notes }}</textarea>
+            </div>
+          </div>
+          <div class="mt-3 d-flex gap-2">
+            <button type="submit" class="btn btn-primary">Save Reconciliation</button>
+            {% if reconciliation and reconciliation.discrepancyFlag %}
+            <a class="btn btn-outline-danger" href="{{ url_for('exceptions.case_new', caseType='DISCREPANCY', tripId=trip._id, facilityId=trip.destinationFacilityId, summary='Inbound discrepancy for ' ~ trip.tripCode, details='Expected LU: ' ~ (reconciliation.expectedLoadUnits|string if reconciliation.expectedLoadUnits is not none else '—') ~ ', Actual LU: ' ~ (reconciliation.actualLoadUnits|string if reconciliation.actualLoadUnits is not none else '—') ~ '. Expected parcels: ' ~ (reconciliation.expectedParcelCount|string if reconciliation.expectedParcelCount is not none else '—') ~ ', Actual parcels: ' ~ (reconciliation.actualParcelCount|string if reconciliation.actualParcelCount is not none else '—') ~ '. Notes: ' ~ (reconciliation.notes or ''), rootCauseCode=reconciliation.discrepancyType or '') }}">Open Exception Case</a>
+            {% endif %}
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+  <div class="col-lg-4">
+    <div class="card border-0 shadow-sm h-100">
+      <div class="card-header bg-white fw-semibold py-2 small"><i class="bi bi-exclamation-triangle me-2 text-warning"></i>Discrepancy Status</div>
+      <div class="card-body small">
+        {% if reconciliation and reconciliation.discrepancyFlag %}
+        <div class="alert alert-warning">
+          <div class="fw-semibold mb-1">Discrepancy detected</div>
+          <div>Type: {{ reconciliation.discrepancyType or 'Not specified' }}</div>
+          <div class="mt-1">Status: {{ reconciliation.reconciliationStatus }}</div>
+        </div>
+        {% elif reconciliation %}
+        <div class="alert alert-success mb-0">No discrepancy currently recorded.</div>
+        {% else %}
+        <div class="text-muted">No reconciliation yet.</div>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

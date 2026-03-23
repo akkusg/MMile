@@ -1,0 +1,229 @@
+{% extends "base.html" %}
+{% block title %}Dispatch Board — Middle Mile{% endblock %}
+
+{% block content %}
+
+{% set status_color = {
+    'PLANNED': 'secondary',
+    'ASSIGNED': 'primary',
+    'LOADING': 'info',
+    'LOADED': 'info',
+    'READY_TO_DISPATCH': 'warning',
+    'DISPATCHED': 'primary',
+    'IN_TRANSIT': 'primary',
+    'ARRIVED': 'success',
+    'AWAITING_DOCK': 'warning',
+    'UNLOADING': 'info',
+    'COMPLETED': 'success',
+    'CANCELLED': 'danger',
+    'EXCEPTION': 'danger',
+} %}
+
+{% set live_attention = ['AT_RISK', 'SEVERELY_DELAYED', 'OFF_ROUTE', 'STOPPED_UNEXPECTEDLY'] %}
+
+<div class="page-header d-flex justify-content-between align-items-center">
+  <div>
+    <h1 class="h4 mb-0"><i class="bi bi-kanban me-2 text-primary"></i>Dispatch Board</h1>
+    <div class="small text-muted mt-1">Operational execution view for trips in progress</div>
+  </div>
+  <div class="d-flex gap-2">
+    <a href="{{ url_for('dispatch.trip_list') }}" class="btn btn-outline-secondary btn-sm">
+      <i class="bi bi-table me-1"></i>Trips List
+    </a>
+    <a href="{{ url_for('planning.cycle_list') }}" class="btn btn-primary btn-sm">
+      <i class="bi bi-plus-lg me-1"></i>Create Trip from Planning
+    </a>
+  </div>
+</div>
+
+{% include '_flash_messages.html' %}
+
+<div class="row g-3 mb-3">
+  <div class="col-md-2">
+    <div class="card border-0 shadow-sm h-100"><div class="card-body"><div class="text-muted small">Total Trips</div><div class="fs-4 fw-bold">{{ summary.total }}</div></div></div>
+  </div>
+  <div class="col-md-2">
+    <div class="card border-0 shadow-sm h-100"><div class="card-body"><div class="text-muted small">Planned/Assigned/Loading</div><div class="fs-4 fw-bold text-secondary">{{ summary.planned_assigned_loading }}</div></div></div>
+  </div>
+  <div class="col-md-2">
+    <div class="card border-0 shadow-sm h-100"><div class="card-body"><div class="text-muted small">Dispatched/In Transit</div><div class="fs-4 fw-bold text-primary">{{ summary.dispatched_in_transit }}</div></div></div>
+  </div>
+  <div class="col-md-3">
+    <div class="card border-0 shadow-sm h-100"><div class="card-body"><div class="text-muted small">Arrived/Awaiting Dock/Unloading/Completed</div><div class="fs-4 fw-bold text-success">{{ summary.arrived_unloading_completed }}</div></div></div>
+  </div>
+  <div class="col-md-2">
+    <div class="card border-0 shadow-sm h-100"><div class="card-body"><div class="text-muted small">Exception/Cancelled</div><div class="fs-4 fw-bold text-danger">{{ summary.exception_cancelled }}</div></div></div>
+  </div>
+  <div class="col-md-1">
+    <div class="card border-0 shadow-sm h-100"><div class="card-body"><div class="text-muted small">Attention</div><div class="fs-4 fw-bold text-warning">{{ summary.attention_required }}</div></div></div>
+  </div>
+</div>
+
+<div class="alert alert-light border small py-2 mb-3">
+  <strong class="me-2">Legend:</strong>
+  <span class="badge bg-danger me-1">EXCEPTION/CANCELLED</span>
+  <span class="badge bg-warning text-dark me-1">Risk / Missing assignment</span>
+  <span class="badge bg-success-subtle text-success-emphasis">Normal</span>
+</div>
+
+<div class="card border-0 shadow-sm mb-4">
+  <div class="card-header bg-white fw-semibold py-2"><i class="bi bi-funnel me-2 text-primary"></i>Filters & Sorting</div>
+  <div class="card-body">
+    <form method="GET" action="{{ url_for('dispatch.trip_board') }}">
+      <div class="row g-3 align-items-end">
+        <div class="col-md-2">
+          <label for="originFacilityId" class="form-label small">Origin</label>
+          <select id="originFacilityId" name="originFacilityId" class="form-select form-select-sm">
+            <option value="">All origins</option>
+            {% for f in origin_options %}
+            <option value="{{ f._id }}" {% if filters.originFacilityId == f._id | string %}selected{% endif %}>{{ f.facilityCode }} — {{ f.name }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="col-md-2">
+          <label for="destinationFacilityId" class="form-label small">Destination</label>
+          <select id="destinationFacilityId" name="destinationFacilityId" class="form-select form-select-sm">
+            <option value="">All destinations</option>
+            {% for f in destination_options %}
+            <option value="{{ f._id }}" {% if filters.destinationFacilityId == f._id | string %}selected{% endif %}>{{ f.facilityCode }} — {{ f.name }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="col-md-2">
+          <label for="status" class="form-label small">Status</label>
+          <select id="status" name="status" class="form-select form-select-sm">
+            <option value="">All statuses</option>
+            {% for s in trip_statuses %}
+            <option value="{{ s }}" {% if filters.status == s %}selected{% endif %}>{{ s | replace('_', ' ') | title }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="col-md-2">
+          <label for="liveExecutionStatus" class="form-label small">Live</label>
+          <select id="liveExecutionStatus" name="liveExecutionStatus" class="form-select form-select-sm">
+            <option value="">All live states</option>
+            {% for ls in live_statuses %}
+            <option value="{{ ls }}" {% if filters.liveExecutionStatus == ls %}selected{% endif %}>{{ ls | replace('_', ' ') | title }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="col-md-2">
+          <label for="sortBy" class="form-label small">Sort By</label>
+          <select id="sortBy" name="sortBy" class="form-select form-select-sm">
+            <option value="plannedDepartureAt" {% if sort_by == 'plannedDepartureAt' %}selected{% endif %}>Departure</option>
+            <option value="plannedArrivalAt" {% if sort_by == 'plannedArrivalAt' %}selected{% endif %}>Arrival</option>
+            <option value="createdAt" {% if sort_by == 'createdAt' %}selected{% endif %}>Created</option>
+            <option value="status" {% if sort_by == 'status' %}selected{% endif %}>Status</option>
+          </select>
+        </div>
+        <div class="col-md-1">
+          <label for="sortDir" class="form-label small">Dir</label>
+          <select id="sortDir" name="sortDir" class="form-select form-select-sm">
+            <option value="asc" {% if sort_dir == 'asc' %}selected{% endif %}>Asc</option>
+            <option value="desc" {% if sort_dir == 'desc' %}selected{% endif %}>Desc</option>
+          </select>
+        </div>
+        <div class="col-md-1 d-flex gap-2">
+          <button type="submit" class="btn btn-sm btn-primary"><i class="bi bi-search"></i></button>
+          <a href="{{ url_for('dispatch.trip_board') }}" class="btn btn-sm btn-outline-secondary">Reset</a>
+        </div>
+      </div>
+    </form>
+  </div>
+</div>
+
+<div class="card border-0 shadow-sm">
+  <div class="card-header bg-white d-flex justify-content-between align-items-center py-2">
+    <span class="fw-semibold"><i class="bi bi-truck me-2 text-primary"></i>Trips</span>
+    <span class="text-muted small">{{ trips | length }} shown</span>
+  </div>
+
+  {% if trips %}
+  <div class="table-responsive">
+    <table class="table table-sm align-middle mb-0">
+      <thead class="table-light">
+        <tr>
+          <th>Trip</th>
+          <th>Origin</th>
+          <th>Destination</th>
+          <th>Planned Departure</th>
+          <th>Planned Arrival</th>
+          <th>Status</th>
+          <th>Live</th>
+          <th>Vehicle</th>
+          <th>Carrier</th>
+          <th>Driver</th>
+          <th>Trip Plan</th>
+          <th>Attention</th>
+          <th class="text-end">Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for trip in trips %}
+          {% set status_attention = trip.status in ('EXCEPTION', 'CANCELLED') %}
+          {% set live_attention_flag = trip.liveExecutionStatus in live_attention %}
+          {% set missing_assignment = trip._missingAssignment %}
+          <tr class="{% if status_attention %}table-danger{% elif live_attention_flag or missing_assignment %}table-warning{% endif %}">
+            <td class="font-monospace fw-semibold">{{ trip.tripCode }}</td>
+            <td>{% if trip._originFacility %}<span class="font-monospace">{{ trip._originFacility.facilityCode }}</span>{% else %}—{% endif %}</td>
+            <td>{% if trip._destinationFacility %}<span class="font-monospace">{{ trip._destinationFacility.facilityCode }}</span>{% else %}—{% endif %}</td>
+            <td>{{ trip.plannedDepartureAt.strftime('%Y-%m-%d %H:%M') if trip.plannedDepartureAt else '—' }}</td>
+            <td>{{ trip.plannedArrivalAt.strftime('%Y-%m-%d %H:%M') if trip.plannedArrivalAt else '—' }}</td>
+            <td>
+              {% set sc = status_color.get(trip.status, 'secondary') %}
+              <span class="badge bg-{{ sc }}-subtle text-{{ sc }}-emphasis">{{ trip.status | replace('_', ' ') | title }}</span>
+            </td>
+            <td>
+              <span class="badge {% if live_attention_flag %}bg-warning text-dark{% else %}bg-info-subtle text-info-emphasis{% endif %}">
+                {{ trip.liveExecutionStatus | replace('_', ' ') | title }}
+              </span>
+            </td>
+            <td>{{ trip.assignedVehicleCode or '—' }}</td>
+            <td>{{ trip.carrierName or '—' }}</td>
+            <td>{{ trip.driverName or '—' }}</td>
+            <td>
+              {% if trip._tripPlan %}
+                {% if trip._tripPlan.planningCycleId %}
+                <a class="font-monospace text-decoration-none" href="{{ url_for('planning.trip_plan_detail', cycle_id=trip._tripPlan.planningCycleId, plan_id=trip.tripPlanId) }}">{{ trip._tripPlan.tripPlanCode }}</a>
+                {% else %}
+                <span class="font-monospace">{{ trip._tripPlan.tripPlanCode }}</span>
+                {% endif %}
+              {% else %}
+                —
+              {% endif %}
+            </td>
+            <td>
+              {% if status_attention %}
+                <span class="badge bg-danger">Critical</span>
+              {% elif live_attention_flag %}
+                <span class="badge bg-warning text-dark">At Risk</span>
+              {% elif missing_assignment %}
+                <span class="badge bg-warning-subtle text-warning-emphasis">Missing Assignment</span>
+              {% else %}
+                <span class="badge bg-success-subtle text-success-emphasis">Normal</span>
+              {% endif %}
+            </td>
+            <td class="text-end">
+              <a href="{{ url_for('dispatch.trip_detail', trip_id=trip._id) }}" class="btn btn-sm btn-outline-secondary" title="View">
+                <i class="bi bi-eye me-1"></i>View
+              </a>
+              {% if trip._allowedNext %}
+              <a href="{{ url_for('dispatch.trip_detail', trip_id=trip._id) }}" class="btn btn-sm btn-outline-primary ms-1" title="Continue">
+                <i class="bi bi-arrow-right-circle me-1"></i>Continue
+              </a>
+              {% endif %}
+            </td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <div class="card-body text-center text-muted py-5">
+    <i class="bi bi-funnel fs-2"></i>
+    <p class="mt-2 mb-0">No trips match the selected filters.</p>
+  </div>
+  {% endif %}
+</div>
+
+{% endblock %}

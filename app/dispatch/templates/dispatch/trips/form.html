@@ -1,0 +1,85 @@
+{% extends "base.html" %}
+{% block title %}Create Trip — Middle Mile{% endblock %}
+
+{% block content %}
+
+<div class="page-header d-flex justify-content-between align-items-center">
+  <div>
+    <nav aria-label="breadcrumb" class="mb-1">
+      <ol class="breadcrumb mb-0 small">
+        <li class="breadcrumb-item"><a href="{{ url_for('planning.cycle_list') }}">Planning Cycles</a></li>
+        {% if cycle %}
+        <li class="breadcrumb-item"><a href="{{ url_for('planning.cycle_detail', cycle_id=cycle._id) }}">{{ cycle.cycleCode }}</a></li>
+        {% endif %}
+        <li class="breadcrumb-item"><a href="{{ url_for('planning.trip_plan_detail', cycle_id=cycle._id if cycle else plan._cycle._id, plan_id=plan._id) }}">{{ plan.tripPlanCode }}</a></li>
+        <li class="breadcrumb-item active">Create Trip</li>
+      </ol>
+    </nav>
+    <h1 class="h4 mb-0"><i class="bi bi-truck me-2 text-primary"></i>Create Trip from Trip Plan</h1>
+  </div>
+</div>
+
+{% include '_flash_messages.html' %}
+
+<form method="POST" action="{{ action_url }}" novalidate>
+  <input type="hidden" name="tripPlanId" value="{{ form_data.get('tripPlanId', plan._id) }}">
+
+  <div class="card border-0 shadow-sm mb-4">
+    <div class="card-header bg-white fw-semibold py-2"><i class="bi bi-link-45deg me-2 text-primary"></i>Planning Source (Read-only)</div>
+    <div class="card-body">
+      <div class="row g-3 small">
+        <div class="col-md-3"><span class="text-muted">Trip Plan</span><div class="font-monospace">{{ plan.tripPlanCode }}</div></div>
+        <div class="col-md-3"><span class="text-muted">Lane</span><div class="font-monospace">{{ plan._lane.laneCode if plan._lane else '—' }}</div></div>
+        <div class="col-md-3"><span class="text-muted">Origin</span><div class="font-monospace">{{ plan._originFacility.facilityCode if plan._originFacility else '—' }}</div></div>
+        <div class="col-md-3"><span class="text-muted">Destination</span><div class="font-monospace">{{ plan._destinationFacility.facilityCode if plan._destinationFacility else '—' }}</div></div>
+        <div class="col-md-3"><span class="text-muted">Planned Departure</span><div>{{ plan.plannedDepartureAt.strftime('%Y-%m-%d %H:%M') if plan.plannedDepartureAt else '—' }}</div></div>
+        <div class="col-md-3"><span class="text-muted">Planned Arrival</span><div>{{ plan.plannedArrivalAt.strftime('%Y-%m-%d %H:%M') if plan.plannedArrivalAt else '—' }}</div></div>
+        <div class="col-md-3"><span class="text-muted">Strategy</span><div>{{ plan.serviceStrategy | replace('_', ' ') | title if plan.serviceStrategy else '—' }}</div></div>
+        <div class="col-md-3"><span class="text-muted">Planned Parcels</span><div>{{ plan.plannedParcelCount if plan.plannedParcelCount is not none else '—' }}</div></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="card border-0 shadow-sm mb-4">
+    <div class="card-header bg-white fw-semibold py-2"><i class="bi bi-pencil-square me-2 text-primary"></i>Trip Setup</div>
+    <div class="card-body">
+      <div class="row g-3">
+        <div class="col-md-3">
+          <label class="form-label" for="tripCode">Trip Code <span class="text-danger">*</span></label>
+          <input class="form-control font-monospace text-uppercase" id="tripCode" name="tripCode" value="{{ form_data.get('tripCode', '') }}" required maxlength="50">
+        </div>
+        <div class="col-md-3">
+          <label class="form-label" for="assignedVehicleCode">Assigned Vehicle</label>
+          <input class="form-control" id="assignedVehicleCode" name="assignedVehicleCode" value="{{ form_data.get('assignedVehicleCode', '') }}" maxlength="50">
+        </div>
+        <div class="col-md-3">
+          <label class="form-label" for="assignedTrailerCode">Assigned Trailer</label>
+          <input class="form-control" id="assignedTrailerCode" name="assignedTrailerCode" value="{{ form_data.get('assignedTrailerCode', '') }}" maxlength="50">
+        </div>
+        <div class="col-md-3">
+          <label class="form-label" for="sealNo">Seal No</label>
+          <input class="form-control" id="sealNo" name="sealNo" value="{{ form_data.get('sealNo', '') }}" maxlength="50">
+        </div>
+        <div class="col-md-4">
+          <label class="form-label" for="carrierName">Carrier</label>
+          <input class="form-control" id="carrierName" name="carrierName" value="{{ form_data.get('carrierName', '') }}" maxlength="120">
+        </div>
+        <div class="col-md-4">
+          <label class="form-label" for="driverName">Driver Name</label>
+          <input class="form-control" id="driverName" name="driverName" value="{{ form_data.get('driverName', '') }}" maxlength="120">
+        </div>
+        <div class="col-md-4">
+          <label class="form-label" for="driverPhone">Driver Phone</label>
+          <input class="form-control" id="driverPhone" name="driverPhone" value="{{ form_data.get('driverPhone', '') }}" maxlength="30">
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="d-flex gap-2">
+    <button class="btn btn-primary" type="submit"><i class="bi bi-check-lg me-1"></i>Create Trip</button>
+    <a class="btn btn-outline-secondary" href="{{ url_for('planning.trip_plan_detail', cycle_id=cycle._id if cycle else plan._cycle._id, plan_id=plan._id) }}">Cancel</a>
+  </div>
+</form>
+
+{% endblock %}

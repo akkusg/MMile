@@ -1,0 +1,136 @@
+{% extends "base.html" %}
+{% block title %}Trip Monitoring - {{ trip.tripCode }}{% endblock %}
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2">
+  <div>
+    <h1 class="h4 mb-0">Trip Monitoring: {{ trip.tripCode }}</h1>
+    <p class="text-secondary mb-0">
+      {% if trip._originFacility and trip._destinationFacility %}
+      {{ trip._originFacility.facilityCode }} -> {{ trip._destinationFacility.facilityCode }}
+      {% else %}
+      Facility data unavailable
+      {% endif %}
+    </p>
+  </div>
+  <div class="d-flex gap-2">
+    <a class="btn btn-outline-secondary" href="{{ url_for('monitoring.index') }}">Back</a>
+    <a class="btn btn-outline-danger" href="{{ url_for('monitoring.at_risk_trips') }}">At-Risk Trips</a>
+  </div>
+</div>
+
+<div class="row g-3 mb-3">
+  <div class="col-12 col-lg-4">
+    <div class="card shadow-sm h-100">
+      <div class="card-body">
+        <h2 class="h6 text-secondary">Trip Status</h2>
+        <div class="d-flex gap-2 flex-wrap">
+          <span class="badge text-bg-light">{{ trip.status }}</span>
+          <span class="badge text-bg-info">{{ trip.liveExecutionStatus or 'N/A' }}</span>
+        </div>
+        <hr>
+        <div class="small text-secondary">Planned Departure</div>
+        <div>{{ trip.plannedDepartureAt.strftime('%Y-%m-%d %H:%M') if trip.plannedDepartureAt else 'N/A' }}</div>
+      </div>
+    </div>
+  </div>
+  <div class="col-12 col-lg-8">
+    <div class="card shadow-sm h-100">
+      <div class="card-body">
+        <h2 class="h6 text-secondary">Latest Position</h2>
+        {% if latest_position %}
+          <div class="row g-2">
+            <div class="col-6 col-md-3"><div class="small text-secondary">Latitude</div><div>{{ latest_position.latitude }}</div></div>
+            <div class="col-6 col-md-3"><div class="small text-secondary">Longitude</div><div>{{ latest_position.longitude }}</div></div>
+            <div class="col-6 col-md-3"><div class="small text-secondary">Speed (km/h)</div><div>{{ latest_position.speedKmh if latest_position.speedKmh is not none else 'N/A' }}</div></div>
+            <div class="col-6 col-md-3"><div class="small text-secondary">Heading</div><div>{{ latest_position.heading if latest_position.heading is not none else 'N/A' }}</div></div>
+          </div>
+          <div class="mt-2 small text-secondary">{{ latest_position.sourceType }} | {{ latest_position.recordedAt.strftime('%Y-%m-%d %H:%M') if latest_position.recordedAt else 'N/A' }}</div>
+        {% else %}
+          <p class="text-secondary mb-0">No position data for this trip yet.</p>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="row g-3">
+  <div class="col-12 col-xl-4">
+    <div class="card shadow-sm">
+      <div class="card-body">
+        <h2 class="h6 mb-3">Add Position Manually</h2>
+        <form method="post" action="{{ url_for('monitoring.trip_position_new', trip_id=trip._id) }}" class="row g-2">
+          <div class="col-12">
+            <label class="form-label">Recorded At</label>
+            <input class="form-control" type="datetime-local" name="recordedAt" value="{{ form_data.recordedAt }}" required>
+          </div>
+          <div class="col-6">
+            <label class="form-label">Latitude</label>
+            <input class="form-control" type="number" step="any" name="latitude" required>
+          </div>
+          <div class="col-6">
+            <label class="form-label">Longitude</label>
+            <input class="form-control" type="number" step="any" name="longitude" required>
+          </div>
+          <div class="col-6">
+            <label class="form-label">Speed (km/h)</label>
+            <input class="form-control" type="number" step="any" name="speedKmh">
+          </div>
+          <div class="col-6">
+            <label class="form-label">Heading</label>
+            <input class="form-control" type="number" step="any" min="0" max="360" name="heading">
+          </div>
+          <div class="col-12">
+            <label class="form-label">Source</label>
+            <select class="form-select" name="sourceType" required>
+              {% for src in source_types %}
+              <option value="{{ src }}" {% if src == form_data.sourceType %}selected{% endif %}>{{ src }}</option>
+              {% endfor %}
+            </select>
+          </div>
+          <div class="col-12">
+            <label class="form-label">Notes</label>
+            <textarea class="form-control" name="notes" rows="3"></textarea>
+          </div>
+          <div class="col-12 d-grid">
+            <button class="btn btn-primary" type="submit">Save Position</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <div class="col-12 col-xl-8">
+    <div class="card shadow-sm">
+      <div class="card-body">
+        <h2 class="h6 mb-3">Position History</h2>
+        <div class="table-responsive">
+          <table class="table table-sm align-middle mb-0">
+            <thead>
+              <tr>
+                <th>Recorded At</th>
+                <th>Coordinates</th>
+                <th>Speed</th>
+                <th>Heading</th>
+                <th>Source</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for p in positions %}
+              <tr>
+                <td>{{ p.recordedAt.strftime('%Y-%m-%d %H:%M') if p.recordedAt else 'N/A' }}</td>
+                <td>{{ p.latitude }}, {{ p.longitude }}</td>
+                <td>{{ p.speedKmh if p.speedKmh is not none else 'N/A' }}</td>
+                <td>{{ p.heading if p.heading is not none else 'N/A' }}</td>
+                <td>{{ p.sourceType }}</td>
+              </tr>
+              {% else %}
+              <tr><td colspan="5" class="text-center text-secondary py-3">No position history yet.</td></tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

@@ -1,0 +1,178 @@
+{% extends "base.html" %}
+
+{% block title %}Dashboard — Middle Mile{% endblock %}
+
+{% block content %}
+
+<div class="page-header d-flex justify-content-between align-items-center">
+  <h1 class="h4 mb-0">
+    <i class="bi bi-speedometer2 me-2 text-primary"></i>Operations Dashboard
+  </h1>
+</div>
+
+{# ── Network overview stats ── #}
+<div class="row g-3 mb-4">
+
+  <div class="col-sm-6 col-xl-3">
+    <div class="card border-0 shadow-sm h-100 card-hover">
+      <div class="card-body d-flex align-items-center gap-3">
+        <div class="rounded bg-primary bg-opacity-10 p-3 flex-shrink-0">
+          <i class="bi bi-geo-alt fs-3 text-primary"></i>
+        </div>
+        <div>
+          <div class="text-muted small">Active Facilities</div>
+          <div class="fw-bold fs-4">{{ facility_count }}</div>
+        </div>
+      </div>
+      <a href="{{ url_for('network.facility_list') }}" class="stretched-link"></a>
+    </div>
+  </div>
+
+  <div class="col-sm-6 col-xl-3">
+    <div class="card border-0 shadow-sm h-100 card-hover">
+      <div class="card-body d-flex align-items-center gap-3">
+        <div class="rounded bg-success bg-opacity-10 p-3 flex-shrink-0">
+          <i class="bi bi-arrow-left-right fs-3 text-success"></i>
+        </div>
+        <div>
+          <div class="text-muted small">Active Lanes</div>
+          <div class="fw-bold fs-4">{{ lane_count }}</div>
+        </div>
+      </div>
+      <a href="{{ url_for('network.lane_list') }}" class="stretched-link"></a>
+    </div>
+  </div>
+
+</div>
+
+{# ── Network module cards ── #}
+<h6 class="section-label mb-3">Network</h6>
+<div class="row g-3 mb-5">
+
+  <div class="col-md-4 col-lg-3">
+    <div class="card border-0 shadow-sm h-100 card-hover">
+      <div class="card-body">
+        <div class="d-flex justify-content-between align-items-start mb-2">
+          <i class="bi bi-geo-alt fs-3 text-primary"></i>
+          <span class="badge bg-primary-subtle text-primary border border-primary-subtle">
+            {{ facility_count }} active
+          </span>
+        </div>
+        <h6 class="fw-semibold mb-1">Facilities</h6>
+        <p class="text-muted small mb-3">Hubs, depots, gateways, and overflow yards.</p>
+        <div class="d-flex gap-2">
+          <a href="{{ url_for('network.facility_list') }}" class="btn btn-sm btn-outline-primary">
+            View all
+          </a>
+          <a href="{{ url_for('network.facility_new') }}" class="btn btn-sm btn-outline-secondary">
+            <i class="bi bi-plus-lg me-1"></i>New
+          </a>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="col-md-4 col-lg-3">
+    <div class="card border-0 shadow-sm h-100 card-hover">
+      <div class="card-body">
+        <div class="d-flex justify-content-between align-items-start mb-2">
+          <i class="bi bi-arrow-left-right fs-3 text-success"></i>
+          <span class="badge bg-success-subtle text-success border border-success-subtle">
+            {{ lane_count }} active
+          </span>
+        </div>
+        <h6 class="fw-semibold mb-1">Lanes</h6>
+        <p class="text-muted small mb-3">Transport routes between facilities.</p>
+        <div class="d-flex gap-2">
+          <a href="{{ url_for('network.lane_list') }}" class="btn btn-sm btn-outline-primary">
+            View all
+          </a>
+          <a href="{{ url_for('network.lane_new') }}" class="btn btn-sm btn-outline-secondary">
+            <i class="bi bi-plus-lg me-1"></i>New
+          </a>
+        </div>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+{# ── Coming soon ── #}
+<h6 class="section-label mb-3">Coming Soon</h6>
+<div class="row g-3">
+
+  <div class="col-md-4 col-lg-3">
+    <div class="card border-0 bg-body-secondary h-100">
+      <div class="card-body py-3">
+        <div class="d-flex align-items-center gap-2 mb-1">
+          <i class="bi bi-calendar3 text-muted"></i>
+          <span class="text-muted fw-semibold small">Planning</span>
+        </div>
+        <p class="text-muted small mb-0">Nightly linehaul and feeder planning cycles.</p>
+      </div>
+    </div>
+  </div>
+
+  <div class="col-md-4 col-lg-3">
+    <div class="card border-0 bg-body-secondary h-100">
+      <div class="card-body py-3">
+        <div class="d-flex align-items-center gap-2 mb-1">
+          <i class="bi bi-send text-muted"></i>
+          <span class="text-muted fw-semibold small">Dispatch</span>
+        </div>
+        <p class="text-muted small mb-0">Trip release, driver assignment, and departure confirmation.</p>
+      </div>
+    </div>
+  </div>
+
+  <div class="col-md-4 col-lg-3">
+    <div class="card border-0 bg-body-secondary h-100">
+      <div class="card-body py-3">
+        <div class="d-flex align-items-center gap-2 mb-1">
+          <i class="bi bi-eye text-muted"></i>
+          <span class="text-muted fw-semibold small">Monitoring</span>
+        </div>
+        <p class="text-muted small mb-0">In-transit tracking, ETA refresh, and risk detection.</p>
+      </div>
+    </div>
+  </div>
+
+  <div class="col-md-4 col-lg-3">
+    <div class="card border-0 bg-body-secondary h-100">
+      <div class="card-body py-3">
+        <div class="d-flex align-items-center gap-2 mb-1">
+          <i class="bi bi-building text-muted"></i>
+          <span class="text-muted fw-semibold small">Hub Operations</span>
+        </div>
+        <p class="text-muted small mb-0">Arrival, dock assignment, unloading, and closure.</p>
+      </div>
+    </div>
+  </div>
+
+  <div class="col-md-4 col-lg-3">
+    <div class="card border-0 bg-body-secondary h-100">
+      <div class="card-body py-3">
+        <div class="d-flex align-items-center gap-2 mb-1">
+          <i class="bi bi-exclamation-triangle text-muted"></i>
+          <span class="text-muted fw-semibold small">Exceptions</span>
+        </div>
+        <p class="text-muted small mb-0">Exception tracking and recovery management.</p>
+      </div>
+    </div>
+  </div>
+
+  <div class="col-md-4 col-lg-3">
+    <div class="card border-0 bg-body-secondary h-100">
+      <div class="card-body py-3">
+        <div class="d-flex align-items-center gap-2 mb-1">
+          <i class="bi bi-bar-chart-line text-muted"></i>
+          <span class="text-muted fw-semibold small">Analytics</span>
+        </div>
+        <p class="text-muted small mb-0">Lane performance metrics and operational trends.</p>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+{% endblock %}

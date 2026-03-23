@@ -1,0 +1,108 @@
+{% extends "base.html" %}
+{% block title %}{{ case.caseCode }} — Exceptions{% endblock %}
+
+{% block content %}
+
+{% set severity_color = {'LOW':'secondary','MEDIUM':'info','HIGH':'warning','CRITICAL':'danger'} %}
+{% set status_color = {'OPEN':'danger','ANALYZING':'warning','RECOMMENDATION_READY':'info','APPROVED':'primary','IN_PROGRESS':'primary','RESOLVED':'success','EXPIRED':'secondary','ESCALATED':'danger','CANCELLED':'dark'} %}
+
+<div class="page-header d-flex justify-content-between align-items-center">
+  <div>
+    <nav aria-label="breadcrumb" class="mb-1">
+      <ol class="breadcrumb mb-0 small">
+        <li class="breadcrumb-item"><a href="{{ url_for('exceptions.index') }}">Exception Cases</a></li>
+        <li class="breadcrumb-item active">{{ case.caseCode }}</li>
+      </ol>
+    </nav>
+    <h1 class="h4 mb-0 font-monospace">{{ case.caseCode }}</h1>
+  </div>
+  <a href="{{ url_for('exceptions.index') }}" class="btn btn-outline-secondary btn-sm"><i class="bi bi-arrow-left me-1"></i>Back to List</a>
+</div>
+
+{% include '_flash_messages.html' %}
+
+<div class="row g-3 mb-4">
+  <div class="col-md-3"><div class="card border-0 shadow-sm"><div class="card-body"><div class="text-muted small">Type</div><div class="fw-semibold">{{ case.caseType | replace('_',' ') | title }}</div></div></div></div>
+  <div class="col-md-3"><div class="card border-0 shadow-sm"><div class="card-body"><div class="text-muted small">Severity</div><span class="badge bg-{{ severity_color.get(case.severity, 'secondary') }} fs-6">{{ case.severity }}</span></div></div></div>
+  <div class="col-md-3"><div class="card border-0 shadow-sm"><div class="card-body"><div class="text-muted small">Status</div><span class="badge bg-{{ status_color.get(case.status, 'secondary') }} fs-6">{{ case.status | replace('_',' ') | title }}</span></div></div></div>
+  <div class="col-md-3"><div class="card border-0 shadow-sm"><div class="card-body"><div class="text-muted small">Detected At</div><div class="fw-semibold">{{ case.detectedAt.strftime('%Y-%m-%d %H:%M') if case.detectedAt else '—' }}</div></div></div></div>
+</div>
+
+<div class="row g-4">
+  <div class="col-md-7">
+    <div class="card border-0 shadow-sm h-100">
+      <div class="card-header bg-white fw-semibold py-2"><i class="bi bi-file-text me-2 text-primary"></i>Case Description</div>
+      <div class="card-body">
+        <h6 class="mb-2">Summary</h6>
+        <p class="mb-3">{{ case.summary }}</p>
+        <h6 class="mb-2">Details</h6>
+        <p class="mb-0 text-muted">{{ case.details or 'No additional details.' }}</p>
+      </div>
+    </div>
+  </div>
+  <div class="col-md-5">
+    <div class="card border-0 shadow-sm h-100">
+      <div class="card-header bg-white fw-semibold py-2"><i class="bi bi-link-45deg me-2 text-primary"></i>Linked Entities</div>
+      <div class="card-body small">
+        <dl class="row mb-0">
+          <dt class="col-sm-5 text-muted fw-normal">Trip</dt>
+          <dd class="col-sm-7">
+            {% if case._trip %}
+              <a href="{{ url_for('dispatch.trip_detail', trip_id=case.tripId) }}" class="font-monospace text-decoration-none">{{ case._trip.tripCode }}</a>
+            {% else %}—{% endif %}
+          </dd>
+          <dt class="col-sm-5 text-muted fw-normal">Facility</dt>
+          <dd class="col-sm-7">
+            {% if case._facility %}
+              <span class="font-monospace">{{ case._facility.facilityCode }}</span> <span class="text-muted">{{ case._facility.name }}</span>
+            {% else %}—{% endif %}
+          </dd>
+          <dt class="col-sm-5 text-muted fw-normal">Assigned To</dt><dd class="col-sm-7">{{ case.assignedTo or '—' }}</dd>
+          <dt class="col-sm-5 text-muted fw-normal">Detected By</dt><dd class="col-sm-7">{{ case.detectedByType }}</dd>
+          <dt class="col-sm-5 text-muted fw-normal">Root Cause</dt><dd class="col-sm-7">{{ case.rootCauseCode or '—' }}</dd>
+          <dt class="col-sm-5 text-muted fw-normal">Load Unit Id</dt><dd class="col-sm-7">{{ case.loadUnitId or '—' }}</dd>
+          <dt class="col-sm-5 text-muted fw-normal">Shipment Id</dt><dd class="col-sm-7">{{ case.shipmentId or '—' }}</dd>
+          <dt class="col-sm-5 text-muted fw-normal">Created</dt><dd class="col-sm-7">{{ case.createdAt.strftime('%Y-%m-%d %H:%M') if case.createdAt else '—' }}</dd>
+          <dt class="col-sm-5 text-muted fw-normal">Updated</dt><dd class="col-sm-7">{{ case.updatedAt.strftime('%Y-%m-%d %H:%M') if case.updatedAt else '—' }}</dd>
+        </dl>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="card border-0 shadow-sm mt-4">
+  <div class="card-header bg-white fw-semibold py-2"><i class="bi bi-arrow-repeat me-2 text-primary"></i>Status Update</div>
+  <div class="card-body">
+    <form method="POST" action="{{ url_for('exceptions.case_update_status', case_id=case._id) }}">
+      <div class="row g-3 align-items-end">
+        <div class="col-md-4">
+          <label class="form-label" for="status">Status</label>
+          <select id="status" name="status" class="form-select">
+            {% for s in statuses %}
+            <option value="{{ s }}" {% if case.status == s %}selected{% endif %}>{{ s | replace('_',' ') | title }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="col-md-6">
+          <label class="form-label" for="resolutionSummary">Resolution Summary (required for RESOLVED)</label>
+          <input class="form-control" id="resolutionSummary" name="resolutionSummary" maxlength="300" value="{{ case.resolutionSummary or '' }}">
+        </div>
+        <div class="col-md-2">
+          <button class="btn btn-primary w-100" type="submit">Update</button>
+        </div>
+      </div>
+    </form>
+  </div>
+</div>
+
+{% if case.resolvedAt or case.resolutionSummary %}
+<div class="card border-0 shadow-sm mt-4">
+  <div class="card-header bg-white fw-semibold py-2"><i class="bi bi-check2-circle me-2 text-success"></i>Resolution</div>
+  <div class="card-body small">
+    <div><span class="text-muted">Resolved At:</span> {{ case.resolvedAt.strftime('%Y-%m-%d %H:%M') if case.resolvedAt else '—' }}</div>
+    <div class="mt-2"><span class="text-muted">Summary:</span> {{ case.resolutionSummary or '—' }}</div>
+  </div>
+</div>
+{% endif %}
+
+{% endblock %}

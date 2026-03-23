@@ -1,0 +1,105 @@
+{% extends "base.html" %}
+{% block title %}Facilities — Middle Mile{% endblock %}
+
+{% block content %}
+
+{# ── Type badge helper ── #}
+{% set type_color = {
+    'HUB': 'primary',
+    'DEPOT': 'success',
+    'GATEWAY': 'info',
+    'OVERFLOW_YARD': 'warning',
+    'REPLENISHMENT_NODE': 'secondary'
+} %}
+
+{# ── Page header ── #}
+<div class="page-header d-flex justify-content-between align-items-center">
+  <h1 class="h4 mb-0">
+    <i class="bi bi-geo-alt me-2 text-primary"></i>Facilities
+  </h1>
+  <a href="{{ url_for('network.facility_new') }}" class="btn btn-primary btn-sm">
+    <i class="bi bi-plus-lg me-1"></i>New Facility
+  </a>
+</div>
+
+{# ── Filters ── #}
+<div class="d-flex align-items-center gap-3 mb-3">
+  <span class="text-muted small">
+    {{ facilities | length }} facilit{{ 'y' if facilities | length == 1 else 'ies' }}
+    {% if not show_inactive %}(active only){% else %}(including inactive){% endif %}
+  </span>
+  <div class="form-check form-switch mb-0">
+    <input class="form-check-input" type="checkbox" id="showInactive"
+           {% if show_inactive %}checked{% endif %}
+           onchange="location.href='{{ url_for('network.facility_list') }}?show_inactive=' + (this.checked ? '1' : '0')">
+    <label class="form-check-label small" for="showInactive">Show inactive</label>
+  </div>
+</div>
+
+{# ── Facility table ── #}
+{% if facilities %}
+<div class="card border-0 shadow-sm">
+  <div class="table-responsive">
+    <table class="table table-hover align-middle mb-0">
+      <thead class="table-light">
+        <tr>
+          <th scope="col">Code</th>
+          <th scope="col">Name</th>
+          <th scope="col">Type</th>
+          <th scope="col">City</th>
+          <th scope="col">Country</th>
+          <th scope="col">Status</th>
+          <th scope="col" class="text-end">Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for f in facilities %}
+        <tr>
+          <td>
+            <a href="{{ url_for('network.facility_detail', facility_id=f._id) }}"
+               class="fw-semibold text-decoration-none font-monospace">
+              {{ f.facilityCode }}
+            </a>
+          </td>
+          <td>{{ f.name }}</td>
+          <td>
+            <span class="badge bg-{{ type_color.get(f.facilityType, 'secondary') }}">
+              {{ f.facilityType | replace('_', ' ') }}
+            </span>
+          </td>
+          <td>{{ f.city }}</td>
+          <td>{{ f.countryCode }}</td>
+          <td>
+            {% if f.isActive %}
+              <span class="badge bg-success-subtle text-success border border-success-subtle">Active</span>
+            {% else %}
+              <span class="badge bg-secondary-subtle text-secondary border border-secondary-subtle">Inactive</span>
+            {% endif %}
+          </td>
+          <td class="text-end">
+            <a href="{{ url_for('network.facility_detail', facility_id=f._id) }}"
+               class="btn btn-sm btn-outline-secondary me-1" title="View">
+              <i class="bi bi-eye"></i>
+            </a>
+            <a href="{{ url_for('network.facility_edit', facility_id=f._id) }}"
+               class="btn btn-sm btn-outline-primary" title="Edit">
+              <i class="bi bi-pencil"></i>
+            </a>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% else %}
+<div class="text-center py-5 text-muted">
+  <i class="bi bi-diagram-3 fs-1 d-block mb-3 opacity-25"></i>
+  <p class="mb-3">No facilities found.</p>
+  <a href="{{ url_for('network.facility_new') }}" class="btn btn-primary btn-sm">
+    <i class="bi bi-plus-lg me-1"></i>Create first facility
+  </a>
+</div>
+{% endif %}
+
+{% endblock %}

@@ -1,0 +1,62 @@
+{% extends "base.html" %}
+{% block title %}At-Risk Trips{% endblock %}
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2">
+  <div>
+    <h1 class="h4 mb-0">At-Risk Trips</h1>
+    <p class="text-secondary mb-0">Trips currently signaling execution risk.</p>
+  </div>
+  <a class="btn btn-outline-secondary" href="{{ url_for('monitoring.index') }}">Back to Monitoring</a>
+</div>
+
+<div class="card shadow-sm">
+  <div class="table-responsive">
+    <table class="table table-hover align-middle mb-0">
+      <thead>
+        <tr>
+          <th>Trip</th>
+          <th>Lane</th>
+          <th>Status</th>
+          <th>Execution</th>
+          <th>Latest Position</th>
+          <th></th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for t in trips %}
+        <tr>
+          <td>
+            <div class="fw-semibold">{{ t.tripCode }}</div>
+            <div class="text-secondary small">{{ t.plannedDepartureAt.strftime('%Y-%m-%d %H:%M') if t.plannedDepartureAt else 'N/A' }}</div>
+          </td>
+          <td>
+            {% if t._originFacility and t._destinationFacility %}
+            {{ t._originFacility.facilityCode }} -> {{ t._destinationFacility.facilityCode }}
+            {% else %}
+            <span class="text-secondary">N/A</span>
+            {% endif %}
+          </td>
+          <td><span class="badge text-bg-light">{{ t.status }}</span></td>
+          <td><span class="badge text-bg-danger">{{ t.liveExecutionStatus or 'N/A' }}</span></td>
+          <td>
+            {% if t._latestPosition %}
+              <div class="small">{{ t._latestPosition.latitude }}, {{ t._latestPosition.longitude }}</div>
+              <div class="text-secondary small">{{ t._latestPosition.recordedAt.strftime('%Y-%m-%d %H:%M') if t._latestPosition.recordedAt else 'N/A' }}</div>
+            {% else %}
+              <span class="text-secondary">No positions</span>
+            {% endif %}
+          </td>
+          <td class="text-end">
+            <a class="btn btn-sm btn-outline-primary" href="{{ url_for('monitoring.trip_detail', trip_id=t._id) }}">Open</a>
+          </td>
+        </tr>
+        {% else %}
+        <tr>
+          <td colspan="6" class="text-center text-secondary py-4">No at-risk trips found.</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

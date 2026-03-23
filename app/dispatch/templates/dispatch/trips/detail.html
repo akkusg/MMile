@@ -1,0 +1,253 @@
+{% extends "base.html" %}
+{% block title %}{{ trip.tripCode }} — Dispatch{% endblock %}
+
+{% block content %}
+
+{% set status_color = {
+    'PLANNED': 'secondary',
+    'ASSIGNED': 'primary',
+    'LOADING': 'info',
+    'LOADED': 'info',
+    'READY_TO_DISPATCH': 'warning',
+    'DISPATCHED': 'primary',
+    'IN_TRANSIT': 'primary',
+    'ARRIVED': 'success',
+    'AWAITING_DOCK': 'warning',
+    'UNLOADING': 'info',
+    'COMPLETED': 'success',
+    'CANCELLED': 'danger',
+    'EXCEPTION': 'danger',
+} %}
+
+<div class="page-header d-flex justify-content-between align-items-center">
+  <div>
+    <nav aria-label="breadcrumb" class="mb-1">
+      <ol class="breadcrumb mb-0 small">
+        <li class="breadcrumb-item"><a href="{{ url_for('dispatch.trip_list') }}">Trips</a></li>
+        {% if cycle %}
+        <li class="breadcrumb-item"><a href="{{ url_for('planning.cycle_detail', cycle_id=cycle._id) }}">{{ cycle.cycleCode }}</a></li>
+        {% endif %}
+        <li class="breadcrumb-item active">{{ trip.tripCode }}</li>
+      </ol>
+    </nav>
+    <h1 class="h4 mb-0 font-monospace">{{ trip.tripCode }}</h1>
+  </div>
+</div>
+
+{% include '_flash_messages.html' %}
+
+<div class="row g-3 mb-4">
+  <div class="col-md-8">
+    <div class="card border-0 shadow-sm h-100">
+      <div class="card-header bg-white fw-semibold py-2 small">
+        <i class="bi bi-arrow-repeat me-2 text-primary"></i>Trip Lifecycle Actions
+      </div>
+      <div class="card-body">
+        {% if allowed_next_statuses %}
+          <div class="small text-muted mb-2">
+            Allowed next statuses: {{ allowed_next_statuses | join(', ') }}
+          </div>
+
+          <div class="d-flex flex-wrap gap-2 mb-3">
+            {% for nxt in allowed_next_statuses %}
+              {% if nxt not in ('CANCELLED', 'EXCEPTION') %}
+              <form method="POST" action="{{ url_for('dispatch.trip_transition', trip_id=trip._id) }}">
+                <input type="hidden" name="targetStatus" value="{{ nxt }}">
+                <button type="submit" class="btn btn-sm btn-outline-primary">
+                  <i class="bi bi-arrow-right-circle me-1"></i>{{ nxt | replace('_', ' ') | title }}
+                </button>
+              </form>
+              {% endif %}
+            {% endfor %}
+          </div>
+
+          {% if 'CANCELLED' in allowed_next_statuses or 'EXCEPTION' in allowed_next_statuses %}
+          <div class="row g-2">
+            {% if 'CANCELLED' in allowed_next_statuses %}
+            <div class="col-md-6">
+              <form method="POST" action="{{ url_for('dispatch.trip_transition', trip_id=trip._id) }}" class="border rounded p-2">
+                <input type="hidden" name="targetStatus" value="CANCELLED">
+                <label class="form-label small mb-1">Cancellation Reason (optional)</label>
+                <input name="reason" class="form-control form-control-sm mb-2" maxlength="240" placeholder="e.g. vehicle breakdown before loading">
+                <button type="submit" class="btn btn-sm btn-outline-danger">Move to Cancelled</button>
+              </form>
+            </div>
+            {% endif %}
+            {% if 'EXCEPTION' in allowed_next_statuses %}
+            <div class="col-md-6">
+              <form method="POST" action="{{ url_for('dispatch.trip_transition', trip_id=trip._id) }}" class="border rounded p-2">
+                <input type="hidden" name="targetStatus" value="EXCEPTION">
+                <label class="form-label small mb-1">Exception Reason <span class="text-danger">*</span></label>
+                <input name="reason" class="form-control form-control-sm mb-2" maxlength="240" required placeholder="e.g. loading incident or route closure">
+                <button type="submit" class="btn btn-sm btn-danger">Move to Exception</button>
+              </form>
+            </div>
+            {% endif %}
+          </div>
+          {% endif %}
+        {% else %}
+          <div class="alert alert-secondary mb-0 py-2 small">
+            This trip has no further allowed transitions.
+          </div>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+
+  <div class="col-md-4">
+    <div class="card border-0 shadow-sm h-100">
+      <div class="card-header bg-white fw-semibold py-2 small">
+        <i class="bi bi-speedometer2 me-2 text-primary"></i>Live Execution Status
+      </div>
+      <div class="card-body">
+        <form method="POST" action="{{ url_for('dispatch.trip_update_live_status', trip_id=trip._id) }}">
+          <label for="liveExecutionStatus" class="form-label small">Current / Update</label>
+          <select class="form-select form-select-sm mb-2" id="liveExecutionStatus" name="liveExecutionStatus">
+            {% for ls in live_status_values %}
+            <option value="{{ ls }}" {% if trip.liveExecutionStatus == ls %}selected{% endif %}>{{ ls | replace('_', ' ') | title }}</option>
+            {% endfor %}
+          </select>
+          <button class="btn btn-sm btn-outline-primary" type="submit">Update Live Status</button>
+        </form>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="row g-3 mb-4">
+  <div class="col-md-3"><div class="card border-0 shadow-sm h-100"><div class="card-body"><div class="text-muted small">Status</div>{% set sc = status_color.get(trip.status, 'secondary') %}<span class="badge bg-{{ sc }}-subtle text-{{ sc }}-emphasis fs-6">{{ trip.status | replace('_', ' ') | title }}</span></div></div></div>
+  <div class="col-md-3"><div class="card border-0 shadow-sm h-100"><div class="card-body"><div class="text-muted small">Live</div><span class="badge bg-info-subtle text-info-emphasis fs-6">{{ trip.liveExecutionStatus | replace('_', ' ') | title }}</span></div></div></div>
+  <div class="col-md-3"><div class="card border-0 shadow-sm h-100"><div class="card-body"><div class="text-muted small">Trip Plan</div>{% if trip._tripPlan %}<a class="font-monospace text-decoration-none" href="{{ url_for('planning.trip_plan_detail', cycle_id=cycle._id if cycle else trip._tripPlan.planningCycleId, plan_id=trip.tripPlanId) }}">{{ trip._tripPlan.tripPlanCode }}</a>{% else %}—{% endif %}</div></div></div>
+  <div class="col-md-3"><div class="card border-0 shadow-sm h-100"><div class="card-body"><div class="text-muted small">Lane</div><div class="font-monospace">{{ trip._lane.laneCode if trip._lane else '—' }}</div></div></div></div>
+</div>
+
+<div class="card border-0 shadow-sm mb-4">
+  <div class="card-header bg-white fw-semibold py-2 small"><i class="bi bi-clipboard-check me-2 text-primary"></i>Receiving & Reconciliation</div>
+  <div class="card-body small d-flex justify-content-between align-items-center flex-wrap gap-2">
+    <div>
+      {% if reconciliation %}
+        <div><span class="text-muted">Reconciliation Status:</span> <span class="badge {% if reconciliation.discrepancyFlag %}bg-danger{% else %}bg-success{% endif %}">{{ reconciliation.reconciliationStatus }}</span></div>
+        <div class="text-muted mt-1">Expected {{ reconciliation.expectedLoadUnits if reconciliation.expectedLoadUnits is not none else '—' }} LU / {{ reconciliation.expectedParcelCount if reconciliation.expectedParcelCount is not none else '—' }} parcels | Actual {{ reconciliation.actualLoadUnits if reconciliation.actualLoadUnits is not none else '—' }} LU / {{ reconciliation.actualParcelCount if reconciliation.actualParcelCount is not none else '—' }} parcels</div>
+      {% else %}
+        <div class="text-muted">No reconciliation yet.</div>
+      {% endif %}
+    </div>
+    <a class="btn btn-sm btn-outline-primary" href="{{ url_for('hub_ops.trip_detail', trip_id=trip._id) }}">Open Hub Ops</a>
+  </div>
+</div>
+
+<div class="row g-4">
+  <div class="col-md-6">
+    <div class="card border-0 shadow-sm h-100">
+      <div class="card-header bg-white fw-semibold py-2 small"><i class="bi bi-arrow-left-right me-2 text-primary"></i>Route & Plan</div>
+      <div class="card-body small">
+        <dl class="row mb-0">
+          <dt class="col-sm-5 text-muted fw-normal">Origin</dt><dd class="col-sm-7 font-monospace">{{ trip._originFacility.facilityCode if trip._originFacility else '—' }}</dd>
+          <dt class="col-sm-5 text-muted fw-normal">Destination</dt><dd class="col-sm-7 font-monospace">{{ trip._destinationFacility.facilityCode if trip._destinationFacility else '—' }}</dd>
+          <dt class="col-sm-5 text-muted fw-normal">Planned Departure</dt><dd class="col-sm-7">{{ trip.plannedDepartureAt.strftime('%Y-%m-%d %H:%M') if trip.plannedDepartureAt else '—' }}</dd>
+          <dt class="col-sm-5 text-muted fw-normal">Planned Arrival</dt><dd class="col-sm-7">{{ trip.plannedArrivalAt.strftime('%Y-%m-%d %H:%M') if trip.plannedArrivalAt else '—' }}</dd>
+          <dt class="col-sm-5 text-muted fw-normal">Service Strategy</dt><dd class="col-sm-7">{{ trip.serviceStrategy | replace('_', ' ') | title if trip.serviceStrategy else '—' }}</dd>
+          <dt class="col-sm-5 text-muted fw-normal">Vehicle Type</dt><dd class="col-sm-7">{{ trip.vehicleTypeName or '—' }}</dd>
+        </dl>
+      </div>
+    </div>
+  </div>
+
+  <div class="col-md-6">
+    <div class="card border-0 shadow-sm h-100">
+      <div class="card-header bg-white fw-semibold py-2 small"><i class="bi bi-person-badge me-2 text-primary"></i>Assigned Resources</div>
+      <div class="card-body small">
+        <dl class="row mb-0">
+          <dt class="col-sm-5 text-muted fw-normal">Vehicle</dt><dd class="col-sm-7">{{ trip.assignedVehicleCode or '—' }}</dd>
+          <dt class="col-sm-5 text-muted fw-normal">Trailer</dt><dd class="col-sm-7">{{ trip.assignedTrailerCode or '—' }}</dd>
+          <dt class="col-sm-5 text-muted fw-normal">Carrier</dt><dd class="col-sm-7">{{ trip.carrierName or '—' }}</dd>
+          <dt class="col-sm-5 text-muted fw-normal">Driver</dt><dd class="col-sm-7">{{ trip.driverName or '—' }}</dd>
+          <dt class="col-sm-5 text-muted fw-normal">Driver Phone</dt><dd class="col-sm-7">{{ trip.driverPhone or '—' }}</dd>
+          <dt class="col-sm-5 text-muted fw-normal">Seal</dt><dd class="col-sm-7">{{ trip.sealNo or '—' }}</dd>
+        </dl>
+      </div>
+    </div>
+  </div>
+
+  <div class="col-md-6">
+    <div class="card border-0 shadow-sm h-100">
+      <div class="card-header bg-white fw-semibold py-2 small"><i class="bi bi-box-seam me-2 text-primary"></i>Planned Metrics</div>
+      <div class="card-body small">
+        <dl class="row mb-0">
+          <dt class="col-sm-5 text-muted fw-normal">Weight</dt><dd class="col-sm-7">{{ '%.2f kg' | format(trip.plannedWeightKg) if trip.plannedWeightKg is not none else '—' }}</dd>
+          <dt class="col-sm-5 text-muted fw-normal">Volume</dt><dd class="col-sm-7">{{ '%.3f m³' | format(trip.plannedVolumeM3) if trip.plannedVolumeM3 is not none else '—' }}</dd>
+          <dt class="col-sm-5 text-muted fw-normal">Load Units</dt><dd class="col-sm-7">{{ trip.plannedLoadUnits if trip.plannedLoadUnits is not none else '—' }}</dd>
+          <dt class="col-sm-5 text-muted fw-normal">Parcels</dt><dd class="col-sm-7">{{ trip.plannedParcelCount if trip.plannedParcelCount is not none else '—' }}</dd>
+        </dl>
+      </div>
+    </div>
+  </div>
+
+  <div class="col-md-6">
+    <div class="card border-0 shadow-sm h-100">
+      <div class="card-header bg-white fw-semibold py-2 small"><i class="bi bi-clock-history me-2 text-primary"></i>Timestamps</div>
+      <div class="card-body small">
+        <dl class="row mb-0">
+          <dt class="col-sm-6 text-muted fw-normal">Loading Started</dt><dd class="col-sm-6">{{ trip.actualLoadingStartedAt.strftime('%Y-%m-%d %H:%M') if trip.actualLoadingStartedAt else '—' }}</dd>
+          <dt class="col-sm-6 text-muted fw-normal">Loading Completed</dt><dd class="col-sm-6">{{ trip.actualLoadingCompletedAt.strftime('%Y-%m-%d %H:%M') if trip.actualLoadingCompletedAt else '—' }}</dd>
+          <dt class="col-sm-6 text-muted fw-normal">Actual Departure</dt><dd class="col-sm-6">{{ trip.actualDepartureAt.strftime('%Y-%m-%d %H:%M') if trip.actualDepartureAt else '—' }}</dd>
+          <dt class="col-sm-6 text-muted fw-normal">Actual Arrival</dt><dd class="col-sm-6">{{ trip.actualArrivalAt.strftime('%Y-%m-%d %H:%M') if trip.actualArrivalAt else '—' }}</dd>
+          <dt class="col-sm-6 text-muted fw-normal">Unloading Started</dt><dd class="col-sm-6">{{ trip.actualUnloadingStartedAt.strftime('%Y-%m-%d %H:%M') if trip.actualUnloadingStartedAt else '—' }}</dd>
+          <dt class="col-sm-6 text-muted fw-normal">Unloading Completed</dt><dd class="col-sm-6">{{ trip.actualUnloadingCompletedAt.strftime('%Y-%m-%d %H:%M') if trip.actualUnloadingCompletedAt else '—' }}</dd>
+          <dt class="col-sm-6 text-muted fw-normal">Manifest Closed</dt><dd class="col-sm-6">{{ trip.manifestClosedAt.strftime('%Y-%m-%d %H:%M') if trip.manifestClosedAt else '—' }}</dd>
+          <dt class="col-sm-6 text-muted fw-normal">Created</dt><dd class="col-sm-6">{{ trip.createdAt.strftime('%Y-%m-%d %H:%M') if trip.createdAt else '—' }}</dd>
+          <dt class="col-sm-6 text-muted fw-normal">Updated</dt><dd class="col-sm-6">{{ trip.updatedAt.strftime('%Y-%m-%d %H:%M') if trip.updatedAt else '—' }}</dd>
+        </dl>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="card border-0 shadow-sm mt-4">
+  <div class="card-header bg-white fw-semibold py-2 small">
+    <i class="bi bi-clock-history me-2 text-primary"></i>Transition History
+  </div>
+  {% if transition_history %}
+  <div class="table-responsive">
+    <table class="table table-sm mb-0 align-middle">
+      <thead class="table-light">
+        <tr>
+          <th>When</th>
+          <th>Action</th>
+          <th>Details</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for ev in transition_history %}
+        <tr>
+          <td class="text-nowrap">{{ ev.timestamp.strftime('%Y-%m-%d %H:%M') if ev.timestamp else '—' }}</td>
+          <td class="font-monospace small">{{ ev.action }}</td>
+          <td class="small">
+            {% if ev.details %}
+              {% if ev.details.fromStatus or ev.details.toStatus %}
+                {{ ev.details.fromStatus or '' }}{% if ev.details.fromStatus and ev.details.toStatus %} → {% endif %}{{ ev.details.toStatus or '' }}
+              {% elif ev.details.fromLiveExecutionStatus or ev.details.toLiveExecutionStatus %}
+                {{ ev.details.fromLiveExecutionStatus or '' }}{% if ev.details.fromLiveExecutionStatus and ev.details.toLiveExecutionStatus %} → {% endif %}{{ ev.details.toLiveExecutionStatus or '' }}
+              {% elif ev.details.tripCode %}
+                {{ ev.details.tripCode }}
+              {% else %}
+                —
+              {% endif %}
+              {% if ev.details.reason %}
+                <span class="text-muted">(reason: {{ ev.details.reason }})</span>
+              {% endif %}
+            {% else %}
+              —
+            {% endif %}
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <div class="card-body text-muted small">No lifecycle events recorded yet.</div>
+  {% endif %}
+</div>
+
+{% endblock %}

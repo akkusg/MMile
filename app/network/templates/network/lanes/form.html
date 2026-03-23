@@ -1,0 +1,244 @@
+{% extends "base.html" %}
+{% set page_title = 'Edit ' ~ lane.laneCode if lane else 'New Lane' %}
+{% block title %}{{ page_title }} — Middle Mile{% endblock %}
+
+{% block content %}
+
+<div class="page-header d-flex justify-content-between align-items-center">
+  <div>
+    <nav aria-label="breadcrumb" class="mb-1">
+      <ol class="breadcrumb mb-0 small">
+        <li class="breadcrumb-item"><a href="{{ url_for('network.lane_list') }}">Lanes</a></li>
+        {% if lane %}
+          <li class="breadcrumb-item">
+            <a href="{{ url_for('network.lane_detail', lane_id=lane._id) }}">{{ lane.laneCode }}</a>
+          </li>
+          <li class="breadcrumb-item active">Edit</li>
+        {% else %}
+          <li class="breadcrumb-item active">New</li>
+        {% endif %}
+      </ol>
+    </nav>
+    <h1 class="h4 mb-0">
+      {% if lane %}
+        <i class="bi bi-pencil me-2 text-primary"></i>Edit Lane
+      {% else %}
+        <i class="bi bi-plus-circle me-2 text-primary"></i>New Lane
+      {% endif %}
+    </h1>
+  </div>
+</div>
+
+<form method="POST" action="{{ action_url }}" novalidate>
+
+  {# ═══════════════════════════════════
+     Section 1 — Identity
+  ═══════════════════════════════════ #}
+  <div class="card border-0 shadow-sm mb-4">
+    <div class="card-header bg-white fw-semibold py-2">
+      <i class="bi bi-info-circle me-2 text-primary"></i>Identity
+    </div>
+    <div class="card-body">
+      <div class="row g-3">
+
+        <div class="col-md-3">
+          <label for="laneCode" class="form-label">
+            Lane Code <span class="text-danger">*</span>
+          </label>
+          <input type="text" class="form-control font-monospace text-uppercase"
+                 id="laneCode" name="laneCode"
+                 value="{{ form_data.get('laneCode', '') }}"
+                 placeholder="e.g. BUH-CLJ-LH"
+                 maxlength="30" required>
+          <div class="form-text">Unique identifier. Stored as uppercase.</div>
+        </div>
+
+        <div class="col-md-3">
+          <label for="laneType" class="form-label">
+            Lane Type <span class="text-danger">*</span>
+          </label>
+          <select class="form-select" id="laneType" name="laneType" required>
+            <option value="">— Select type —</option>
+            {% for lt in lane_types %}
+            <option value="{{ lt.value }}"
+              {% if form_data.get('laneType') == lt.value %}selected{% endif %}>
+              {{ lt.value | replace('_', ' ') | title }}
+            </option>
+            {% endfor %}
+          </select>
+        </div>
+
+        <div class="col-md-2 d-flex align-items-end pb-1">
+          <div class="form-check">
+            <input class="form-check-input" type="checkbox"
+                   id="isActive" name="isActive"
+                   {% if form_data.get('isActive', True) %}checked{% endif %}>
+            <label class="form-check-label" for="isActive">Active</label>
+          </div>
+        </div>
+
+      </div>
+    </div>
+  </div>
+
+  {# ═══════════════════════════════════
+     Section 2 — Routing
+  ═══════════════════════════════════ #}
+  <div class="card border-0 shadow-sm mb-4">
+    <div class="card-header bg-white fw-semibold py-2">
+      <i class="bi bi-arrow-left-right me-2 text-primary"></i>Routing
+    </div>
+    <div class="card-body">
+      <div class="row g-3 align-items-end">
+
+        <div class="col-md-5">
+          <label for="originFacilityId" class="form-label">
+            Origin Facility <span class="text-danger">*</span>
+          </label>
+          <select class="form-select" id="originFacilityId" name="originFacilityId" required>
+            <option value="">— Select origin —</option>
+            {% for f in facilities %}
+            <option value="{{ f._id }}"
+              {% if form_data.get('originFacilityId') == f._id | string %}selected{% endif %}>
+              {{ f.facilityCode }} — {{ f.name }}
+            </option>
+            {% endfor %}
+          </select>
+        </div>
+
+        <div class="col-md-1 text-center pb-1">
+          <i class="bi bi-arrow-right fs-4 text-muted"></i>
+        </div>
+
+        <div class="col-md-5">
+          <label for="destinationFacilityId" class="form-label">
+            Destination Facility <span class="text-danger">*</span>
+          </label>
+          <select class="form-select" id="destinationFacilityId" name="destinationFacilityId" required>
+            <option value="">— Select destination —</option>
+            {% for f in facilities %}
+            <option value="{{ f._id }}"
+              {% if form_data.get('destinationFacilityId') == f._id | string %}selected{% endif %}>
+              {{ f.facilityCode }} — {{ f.name }}
+            </option>
+            {% endfor %}
+          </select>
+        </div>
+
+      </div>
+    </div>
+  </div>
+
+  {# ═══════════════════════════════════
+     Section 3 — Operational Defaults
+  ═══════════════════════════════════ #}
+  <div class="card border-0 shadow-sm mb-4">
+    <div class="card-header bg-white fw-semibold py-2">
+      <i class="bi bi-sliders me-2 text-primary"></i>Operational Defaults
+    </div>
+    <div class="card-body">
+      <div class="row g-3">
+
+        <div class="col-md-3">
+          <label for="defaultDistanceKm" class="form-label">Distance (km)</label>
+          <input type="number" step="0.1" min="0" class="form-control"
+                 id="defaultDistanceKm" name="defaultDistanceKm"
+                 value="{{ form_data.get('defaultDistanceKm', '') }}"
+                 placeholder="e.g. 450.5">
+        </div>
+
+        <div class="col-md-3">
+          <label for="defaultDurationMin" class="form-label">Duration (min)</label>
+          <input type="number" step="1" min="0" class="form-control"
+                 id="defaultDurationMin" name="defaultDurationMin"
+                 value="{{ form_data.get('defaultDurationMin', '') }}"
+                 placeholder="e.g. 360">
+        </div>
+
+        <div class="col-md-3">
+          <label for="defaultMaxWaitMin" class="form-label">Max Wait (min)</label>
+          <input type="number" step="1" min="0" class="form-control"
+                 id="defaultMaxWaitMin" name="defaultMaxWaitMin"
+                 value="{{ form_data.get('defaultMaxWaitMin', '') }}"
+                 placeholder="e.g. 30">
+        </div>
+
+        <div class="col-md-3">
+          <label for="defaultMinLoadFactor" class="form-label">
+            Min Load Factor
+          </label>
+          <input type="number" step="0.01" min="0" max="1" class="form-control"
+                 id="defaultMinLoadFactor" name="defaultMinLoadFactor"
+                 value="{{ form_data.get('defaultMinLoadFactor', '') }}"
+                 placeholder="0.0 – 1.0">
+          <div class="form-text">0.0 = empty, 1.0 = full</div>
+        </div>
+
+        <div class="col-md-3">
+          <label for="priorityRank" class="form-label">Priority Rank</label>
+          <input type="number" step="1" class="form-control"
+                 id="priorityRank" name="priorityRank"
+                 value="{{ form_data.get('priorityRank', '') }}"
+                 placeholder="e.g. 1">
+          <div class="form-text">Lower = higher priority</div>
+        </div>
+
+      </div>
+    </div>
+  </div>
+
+  {# ═══════════════════════════════════
+     Section 4 — Capabilities
+  ═══════════════════════════════════ #}
+  <div class="card border-0 shadow-sm mb-4">
+    <div class="card-header bg-white fw-semibold py-2">
+      <i class="bi bi-toggles me-2 text-primary"></i>Capabilities
+    </div>
+    <div class="card-body">
+      <div class="row g-3">
+
+        <div class="col-md-4">
+          <div class="form-check">
+            <input class="form-check-input" type="checkbox"
+                   id="supportsPremiumProtection" name="supportsPremiumProtection"
+                   {% if form_data.get('supportsPremiumProtection') %}checked{% endif %}>
+            <label class="form-check-label" for="supportsPremiumProtection">
+              <i class="bi bi-shield-check me-1 text-primary"></i>
+              Supports Premium Protection
+            </label>
+          </div>
+        </div>
+
+        <div class="col-md-4">
+          <div class="form-check">
+            <input class="form-check-input" type="checkbox"
+                   id="supportsReroute" name="supportsReroute"
+                   {% if form_data.get('supportsReroute') %}checked{% endif %}>
+            <label class="form-check-label" for="supportsReroute">
+              <i class="bi bi-arrow-repeat me-1 text-primary"></i>
+              Supports Reroute
+            </label>
+          </div>
+        </div>
+
+      </div>
+    </div>
+  </div>
+
+  {# ── Submit ── #}
+  <div class="d-flex gap-2">
+    <button type="submit" class="btn btn-primary">
+      <i class="bi bi-check-lg me-1"></i>
+      {% if lane %}Save Changes{% else %}Create Lane{% endif %}
+    </button>
+    {% if lane %}
+      <a href="{{ url_for('network.lane_detail', lane_id=lane._id) }}"
+         class="btn btn-outline-secondary">Cancel</a>
+    {% else %}
+      <a href="{{ url_for('network.lane_list') }}"
+         class="btn btn-outline-secondary">Cancel</a>
+    {% endif %}
+  </div>
+
+</form>
+{% endblock %}

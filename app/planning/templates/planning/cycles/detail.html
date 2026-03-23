@@ -1,0 +1,230 @@
+{% extends "base.html" %}
+{% block title %}{{ cycle.cycleCode }} — Middle Mile{% endblock %}
+
+{% block content %}
+
+{# ── Status badge colours ── #}
+{% set status_color = {
+    'DRAFT':       'secondary',
+    'IN_PROGRESS': 'primary',
+    'APPROVED':    'success',
+    'PUBLISHED':   'info',
+    'CANCELLED':   'danger',
+} %}
+{% set tp_color = {
+    'DRAFT':             'secondary',
+    'SYSTEM_PROPOSED':   'info',
+    'PLANNER_ADJUSTED':  'warning',
+    'APPROVED':          'success',
+    'PUBLISHED':         'primary',
+    'CANCELLED':         'danger',
+} %}
+
+{# ── Page header ── #}
+<div class="page-header d-flex justify-content-between align-items-center">
+  <div>
+    <nav aria-label="breadcrumb" class="mb-1">
+      <ol class="breadcrumb mb-0 small">
+        <li class="breadcrumb-item"><a href="{{ url_for('planning.cycle_list') }}">Planning Cycles</a></li>
+        <li class="breadcrumb-item active">{{ cycle.cycleCode }}</li>
+      </ol>
+    </nav>
+    <h1 class="h4 mb-0 font-monospace">{{ cycle.cycleCode }}</h1>
+  </div>
+  <div class="d-flex gap-2">
+    <a href="{{ url_for('planning.cycle_board', cycle_id=cycle._id) }}"
+       class="btn btn-outline-secondary btn-sm">
+      <i class="bi bi-kanban me-1"></i>Planning Board
+    </a>
+    <a href="{{ url_for('planning.trip_plan_new', cycle_id=cycle._id) }}"
+       class="btn btn-primary btn-sm">
+      <i class="bi bi-plus-lg me-1"></i>Add Trip Plan
+    </a>
+    <a href="{{ url_for('planning.cycle_edit', cycle_id=cycle._id) }}"
+       class="btn btn-outline-primary btn-sm">
+      <i class="bi bi-pencil me-1"></i>Edit
+    </a>
+  </div>
+</div>
+
+{% include '_flash_messages.html' %}
+
+{# ── Cycle summary cards ── #}
+<div class="row g-3 mb-4">
+  <div class="col-md-3">
+    <div class="card border-0 shadow-sm h-100">
+      <div class="card-body">
+        <div class="text-muted small mb-1">Type</div>
+        <div class="fw-semibold">{{ cycle.cycleType | replace('_', ' ') | title }}</div>
+      </div>
+    </div>
+  </div>
+  <div class="col-md-3">
+    <div class="card border-0 shadow-sm h-100">
+      <div class="card-body">
+        <div class="text-muted small mb-1">Planning Date</div>
+        <div class="fw-semibold">
+          {% if cycle.planningDate %}
+            {{ cycle.planningDate.strftime('%Y-%m-%d') }}
+          {% else %}
+            <span class="text-muted">—</span>
+          {% endif %}
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="col-md-3">
+    <div class="card border-0 shadow-sm h-100">
+      <div class="card-body">
+        <div class="text-muted small mb-1">Status</div>
+        {% set sc = status_color.get(cycle.status, 'secondary') %}
+        <span class="badge bg-{{ sc }}-subtle text-{{ sc }}-emphasis fs-6">
+          {{ cycle.status | replace('_', ' ') | title }}
+        </span>
+      </div>
+    </div>
+  </div>
+  <div class="col-md-3">
+    <div class="card border-0 shadow-sm h-100">
+      <div class="card-body">
+        <div class="text-muted small mb-1">Scope Facility</div>
+        <div class="fw-semibold">
+          {% if cycle._scopeFacility %}
+            <span class="font-monospace">{{ cycle._scopeFacility.facilityCode }}</span>
+            <span class="text-muted small ms-1">{{ cycle._scopeFacility.name }}</span>
+          {% else %}
+            <span class="text-muted fst-italic">Global</span>
+          {% endif %}
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+{# ── Authorisation & notes ── #}
+<div class="row g-3 mb-4">
+  <div class="col-md-6">
+    <div class="card border-0 shadow-sm h-100">
+      <div class="card-header bg-white fw-semibold py-2 small">
+        <i class="bi bi-person-check me-2 text-primary"></i>Authorisation
+      </div>
+      <div class="card-body">
+        <dl class="row mb-0 small">
+          <dt class="col-sm-4 text-muted fw-normal">Created by</dt>
+          <dd class="col-sm-8">{{ cycle.createdBy or '—' }}</dd>
+          <dt class="col-sm-4 text-muted fw-normal">Approved by</dt>
+          <dd class="col-sm-8">{{ cycle.approvedBy or '—' }}</dd>
+          <dt class="col-sm-4 text-muted fw-normal">Created at</dt>
+          <dd class="col-sm-8">{{ cycle.createdAt.strftime('%Y-%m-%d %H:%M') if cycle.createdAt else '—' }}</dd>
+          <dt class="col-sm-4 text-muted fw-normal">Updated at</dt>
+          <dd class="col-sm-8 mb-0">{{ cycle.updatedAt.strftime('%Y-%m-%d %H:%M') if cycle.updatedAt else '—' }}</dd>
+        </dl>
+      </div>
+    </div>
+  </div>
+  {% if cycle.notes %}
+  <div class="col-md-6">
+    <div class="card border-0 shadow-sm h-100">
+      <div class="card-header bg-white fw-semibold py-2 small">
+        <i class="bi bi-chat-left-text me-2 text-primary"></i>Notes
+      </div>
+      <div class="card-body small">{{ cycle.notes }}</div>
+    </div>
+  </div>
+  {% endif %}
+</div>
+
+{# ── Trip Plans table ── #}
+<div class="card border-0 shadow-sm">
+  <div class="card-header bg-white d-flex justify-content-between align-items-center py-2">
+    <span class="fw-semibold">
+      <i class="bi bi-truck me-2 text-primary"></i>Trip Plans
+      <span class="badge bg-light text-dark border ms-1">{{ trip_plans | length }}</span>
+    </span>
+    <a href="{{ url_for('planning.trip_plan_new', cycle_id=cycle._id) }}"
+       class="btn btn-sm btn-primary">
+      <i class="bi bi-plus-lg me-1"></i>Add Trip Plan
+    </a>
+    <a href="{{ url_for('planning.cycle_board', cycle_id=cycle._id) }}"
+       class="btn btn-sm btn-outline-secondary ms-2">
+      <i class="bi bi-kanban me-1"></i>Board
+    </a>
+  </div>
+
+  {% if trip_plans %}
+  <div class="table-responsive">
+    <table class="table table-hover align-middle mb-0 small">
+      <thead class="table-light">
+        <tr>
+          <th>Code</th>
+          <th>Lane</th>
+          <th>Origin → Destination</th>
+          <th>Departure</th>
+          <th>Arrival</th>
+          <th>Strategy</th>
+          <th>Status</th>
+          <th class="text-end">Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for plan in trip_plans %}
+        <tr>
+          <td>
+            <a href="{{ url_for('planning.trip_plan_detail', cycle_id=cycle._id, plan_id=plan._id) }}"
+               class="fw-semibold text-decoration-none font-monospace">
+              {{ plan.tripPlanCode }}
+            </a>
+          </td>
+          <td class="font-monospace">
+            {% if plan._lane %}{{ plan._lane.laneCode }}{% else %}—{% endif %}
+          </td>
+          <td>
+            {% if plan._originFacility %}
+              <span class="font-monospace">{{ plan._originFacility.facilityCode }}</span>
+            {% else %}—{% endif %}
+            <i class="bi bi-arrow-right mx-1 text-muted"></i>
+            {% if plan._destinationFacility %}
+              <span class="font-monospace">{{ plan._destinationFacility.facilityCode }}</span>
+            {% else %}—{% endif %}
+          </td>
+          <td class="text-nowrap">
+            {{ plan.plannedDepartureAt.strftime('%m-%d %H:%M') if plan.plannedDepartureAt else '—' }}
+          </td>
+          <td class="text-nowrap">
+            {{ plan.plannedArrivalAt.strftime('%m-%d %H:%M') if plan.plannedArrivalAt else '—' }}
+          </td>
+          <td>
+            {% if plan.serviceStrategy %}
+              <span class="text-muted small">{{ plan.serviceStrategy | replace('_', ' ') | title }}</span>
+            {% else %}—{% endif %}
+          </td>
+          <td>
+            {% set pc = tp_color.get(plan.status, 'secondary') %}
+            <span class="badge bg-{{ pc }}-subtle text-{{ pc }}-emphasis">
+              {{ plan.status | replace('_', ' ') | title }}
+            </span>
+          </td>
+          <td class="text-end">
+            <a href="{{ url_for('planning.trip_plan_detail', cycle_id=cycle._id, plan_id=plan._id) }}"
+               class="btn btn-sm btn-outline-secondary" title="View">
+              <i class="bi bi-eye"></i>
+            </a>
+            <a href="{{ url_for('planning.trip_plan_edit', cycle_id=cycle._id, plan_id=plan._id) }}"
+               class="btn btn-sm btn-outline-primary ms-1" title="Edit">
+              <i class="bi bi-pencil"></i>
+            </a>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <div class="card-body text-center text-muted py-4">
+    <i class="bi bi-truck fs-2"></i>
+    <p class="mt-2 mb-0">No trip plans yet.</p>
+  </div>
+  {% endif %}
+</div>
+
+{% endblock %}

@@ -1,0 +1,213 @@
+{% extends "base.html" %}
+{% block title %}{{ lane.laneCode }} — Middle Mile{% endblock %}
+
+{% block content %}
+
+{# ── helpers ── #}
+{% set type_color = {
+    'LINEHAUL':   'primary',
+    'FEEDER':     'success',
+    'CROSS_DOCK': 'info',
+    'DIRECT':     'warning',
+    'OVERFLOW':   'secondary'
+} %}
+{% set orig = lane._originFacility %}
+{% set dest = lane._destinationFacility %}
+
+<div class="page-header d-flex justify-content-between align-items-center">
+  <div>
+    <nav aria-label="breadcrumb" class="mb-1">
+      <ol class="breadcrumb mb-0 small">
+        <li class="breadcrumb-item"><a href="{{ url_for('network.lane_list') }}">Lanes</a></li>
+        <li class="breadcrumb-item active">{{ lane.laneCode }}</li>
+      </ol>
+    </nav>
+    <h1 class="h4 mb-0 d-flex align-items-center gap-2">
+      <span class="font-monospace fw-bold">{{ lane.laneCode }}</span>
+      <span class="badge bg-{{ type_color.get(lane.laneType, 'secondary') }} fs-6">
+        {{ lane.laneType | replace('_', ' ') }}
+      </span>
+      {% if lane.isActive %}
+        <span class="badge bg-success-subtle text-success border border-success-subtle">Active</span>
+      {% else %}
+        <span class="badge bg-secondary-subtle text-secondary border border-secondary-subtle">Inactive</span>
+      {% endif %}
+    </h1>
+  </div>
+  <a href="{{ url_for('network.lane_edit', lane_id=lane._id) }}"
+     class="btn btn-outline-primary btn-sm">
+    <i class="bi bi-pencil me-1"></i>Edit
+  </a>
+</div>
+
+{# ── Route banner ── #}
+<div class="card border-0 shadow-sm mb-4 bg-body-secondary">
+  <div class="card-body py-3">
+    <div class="row align-items-center g-2">
+
+      <div class="col-md-5">
+        <div class="text-muted small mb-1 text-uppercase fw-semibold" style="font-size:.68rem;">Origin</div>
+        {% if orig %}
+          <div class="fw-semibold font-monospace">{{ orig.facilityCode }}</div>
+          <div class="text-muted small">{{ orig.name }}</div>
+          <div class="text-muted small">{{ orig.city }}</div>
+        {% else %}
+          <span class="text-muted fst-italic">Unknown facility</span>
+        {% endif %}
+      </div>
+
+      <div class="col-md-2 text-center">
+        <i class="bi bi-arrow-right fs-3 text-muted"></i>
+        {% if lane.defaultDistanceKm is not none %}
+          <div class="small text-muted">{{ lane.defaultDistanceKm }} km</div>
+        {% endif %}
+        {% if lane.defaultDurationMin is not none %}
+          <div class="small text-muted">≈ {{ lane.defaultDurationMin }} min</div>
+        {% endif %}
+      </div>
+
+      <div class="col-md-5">
+        <div class="text-muted small mb-1 text-uppercase fw-semibold" style="font-size:.68rem;">Destination</div>
+        {% if dest %}
+          <div class="fw-semibold font-monospace">{{ dest.facilityCode }}</div>
+          <div class="text-muted small">{{ dest.name }}</div>
+          <div class="text-muted small">{{ dest.city }}</div>
+        {% else %}
+          <span class="text-muted fst-italic">Unknown facility</span>
+        {% endif %}
+      </div>
+
+    </div>
+  </div>
+</div>
+
+<div class="row g-4">
+
+  {# ── Left column ── #}
+  <div class="col-lg-6">
+
+    <div class="card border-0 shadow-sm mb-4">
+      <div class="card-header bg-white fw-semibold py-2">
+        <i class="bi bi-sliders me-2 text-primary"></i>Operational Defaults
+      </div>
+      <div class="card-body p-0">
+        <table class="table table-sm mb-0">
+          <tbody>
+            <tr>
+              <th class="ps-3 text-muted fw-normal" style="width:50%">Default Distance</th>
+              <td>
+                {% if lane.defaultDistanceKm is not none %}
+                  {{ lane.defaultDistanceKm }} km
+                {% else %}—{% endif %}
+              </td>
+            </tr>
+            <tr>
+              <th class="ps-3 text-muted fw-normal">Default Duration</th>
+              <td>
+                {% if lane.defaultDurationMin is not none %}
+                  {{ lane.defaultDurationMin }} min
+                {% else %}—{% endif %}
+              </td>
+            </tr>
+            <tr>
+              <th class="ps-3 text-muted fw-normal">Min Load Factor</th>
+              <td>
+                {% if lane.defaultMinLoadFactor is not none %}
+                  {{ "%.0f" | format(lane.defaultMinLoadFactor * 100) }}%
+                {% else %}—{% endif %}
+              </td>
+            </tr>
+            <tr>
+              <th class="ps-3 text-muted fw-normal">Max Wait</th>
+              <td>
+                {% if lane.defaultMaxWaitMin is not none %}
+                  {{ lane.defaultMaxWaitMin }} min
+                {% else %}—{% endif %}
+              </td>
+            </tr>
+            <tr>
+              <th class="ps-3 text-muted fw-normal">Priority Rank</th>
+              <td>{{ lane.priorityRank if lane.priorityRank is not none else '—' }}</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+  </div>
+
+  {# ── Right column ── #}
+  <div class="col-lg-6">
+
+    <div class="card border-0 shadow-sm mb-4">
+      <div class="card-header bg-white fw-semibold py-2">
+        <i class="bi bi-toggles me-2 text-primary"></i>Capabilities
+      </div>
+      <div class="card-body p-0">
+        <table class="table table-sm mb-0">
+          <tbody>
+            <tr>
+              <th class="ps-3 text-muted fw-normal" style="width:60%">
+                <i class="bi bi-shield-check me-1"></i>Premium Protection
+              </th>
+              <td>
+                {% if lane.supportsPremiumProtection %}
+                  <span class="badge bg-success-subtle text-success border border-success-subtle">
+                    <i class="bi bi-check-lg me-1"></i>Supported
+                  </span>
+                {% else %}
+                  <span class="text-muted">Not supported</span>
+                {% endif %}
+              </td>
+            </tr>
+            <tr>
+              <th class="ps-3 text-muted fw-normal">
+                <i class="bi bi-arrow-repeat me-1"></i>Reroute
+              </th>
+              <td>
+                {% if lane.supportsReroute %}
+                  <span class="badge bg-success-subtle text-success border border-success-subtle">
+                    <i class="bi bi-check-lg me-1"></i>Supported
+                  </span>
+                {% else %}
+                  <span class="text-muted">Not supported</span>
+                {% endif %}
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="card border-0 shadow-sm">
+      <div class="card-header bg-white fw-semibold py-2">
+        <i class="bi bi-clock-history me-2 text-primary"></i>Record Info
+      </div>
+      <div class="card-body p-0">
+        <table class="table table-sm mb-0">
+          <tbody>
+            <tr>
+              <th class="ps-3 text-muted fw-normal" style="width:40%">Created</th>
+              <td>
+                {% if lane.createdAt %}
+                  {{ lane.createdAt.strftime('%Y-%m-%d %H:%M UTC') }}
+                {% else %}—{% endif %}
+              </td>
+            </tr>
+            <tr>
+              <th class="ps-3 text-muted fw-normal">Last Updated</th>
+              <td>
+                {% if lane.updatedAt %}
+                  {{ lane.updatedAt.strftime('%Y-%m-%d %H:%M UTC') }}
+                {% else %}—{% endif %}
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+{% endblock %}

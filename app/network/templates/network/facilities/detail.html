@@ -1,0 +1,193 @@
+{% extends "base.html" %}
+{% block title %}{{ facility.name }} — Middle Mile{% endblock %}
+
+{% block content %}
+
+{# ── Type badge helper ── #}
+{% set type_color = {
+    'HUB': 'primary',
+    'DEPOT': 'success',
+    'GATEWAY': 'info',
+    'OVERFLOW_YARD': 'warning',
+    'REPLENISHMENT_NODE': 'secondary'
+} %}
+
+{# ── Page header ── #}
+<div class="page-header d-flex justify-content-between align-items-center">
+  <div>
+    <nav aria-label="breadcrumb" class="mb-1">
+      <ol class="breadcrumb mb-0 small">
+        <li class="breadcrumb-item"><a href="{{ url_for('network.facility_list') }}">Facilities</a></li>
+        <li class="breadcrumb-item active">{{ facility.facilityCode }}</li>
+      </ol>
+    </nav>
+    <h1 class="h4 mb-0 d-flex align-items-center gap-2">
+      <span class="font-monospace fw-bold">{{ facility.facilityCode }}</span>
+      <span class="badge bg-{{ type_color.get(facility.facilityType, 'secondary') }} fs-6">
+        {{ facility.facilityType | replace('_', ' ') }}
+      </span>
+      {% if facility.isActive %}
+        <span class="badge bg-success-subtle text-success border border-success-subtle">Active</span>
+      {% else %}
+        <span class="badge bg-secondary-subtle text-secondary border border-secondary-subtle">Inactive</span>
+      {% endif %}
+    </h1>
+    <div class="text-muted mt-1">{{ facility.name }}</div>
+  </div>
+  <a href="{{ url_for('network.facility_edit', facility_id=facility._id) }}"
+     class="btn btn-outline-primary btn-sm">
+    <i class="bi bi-pencil me-1"></i>Edit
+  </a>
+</div>
+
+<div class="row g-4">
+
+  {# ── Left column ── #}
+  <div class="col-lg-6">
+
+    {# Basic Info #}
+    <div class="card border-0 shadow-sm mb-4">
+      <div class="card-header bg-white fw-semibold py-2">
+        <i class="bi bi-info-circle me-2 text-primary"></i>Basic Information
+      </div>
+      <div class="card-body p-0">
+        <table class="table table-sm mb-0">
+          <tbody>
+            <tr>
+              <th class="ps-3 text-muted fw-normal" style="width:40%">Facility Code</th>
+              <td class="font-monospace fw-semibold">{{ facility.facilityCode }}</td>
+            </tr>
+            <tr>
+              <th class="ps-3 text-muted fw-normal">Name</th>
+              <td>{{ facility.name }}</td>
+            </tr>
+            <tr>
+              <th class="ps-3 text-muted fw-normal">Type</th>
+              <td>
+                <span class="badge bg-{{ type_color.get(facility.facilityType, 'secondary') }}">
+                  {{ facility.facilityType | replace('_', ' ') }}
+                </span>
+              </td>
+            </tr>
+            <tr>
+              <th class="ps-3 text-muted fw-normal">Status</th>
+              <td>
+                {% if facility.isActive %}
+                  <span class="badge bg-success-subtle text-success border border-success-subtle">Active</span>
+                {% else %}
+                  <span class="badge bg-secondary-subtle text-secondary border border-secondary-subtle">Inactive</span>
+                {% endif %}
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    {# Location #}
+    <div class="card border-0 shadow-sm mb-4">
+      <div class="card-header bg-white fw-semibold py-2">
+        <i class="bi bi-geo-alt me-2 text-primary"></i>Location
+      </div>
+      <div class="card-body p-0">
+        <table class="table table-sm mb-0">
+          <tbody>
+            <tr>
+              <th class="ps-3 text-muted fw-normal" style="width:40%">Country</th>
+              <td>{{ facility.countryCode }}</td>
+            </tr>
+            <tr>
+              <th class="ps-3 text-muted fw-normal">City</th>
+              <td>{{ facility.city }}</td>
+            </tr>
+            <tr>
+              <th class="ps-3 text-muted fw-normal">Address</th>
+              <td>{{ facility.address or '—' }}</td>
+            </tr>
+            <tr>
+              <th class="ps-3 text-muted fw-normal">Timezone</th>
+              <td>{{ facility.timezone or '—' }}</td>
+            </tr>
+            <tr>
+              <th class="ps-3 text-muted fw-normal">Coordinates</th>
+              <td>
+                {% if facility.latitude is not none and facility.longitude is not none %}
+                  {{ "%.5f" | format(facility.latitude) }},
+                  {{ "%.5f" | format(facility.longitude) }}
+                {% else %}
+                  —
+                {% endif %}
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+  </div>
+
+  {# ── Right column ── #}
+  <div class="col-lg-6">
+
+    {# Operational Defaults #}
+    <div class="card border-0 shadow-sm mb-4">
+      <div class="card-header bg-white fw-semibold py-2">
+        <i class="bi bi-clock me-2 text-primary"></i>Operational Defaults
+      </div>
+      <div class="card-body p-0">
+        <table class="table table-sm mb-0">
+          <tbody>
+            <tr>
+              <th class="ps-3 text-muted fw-normal" style="width:50%">Inbound Cutoff</th>
+              <td>{{ facility.defaultInboundCutoffTime or '—' }}</td>
+            </tr>
+            <tr>
+              <th class="ps-3 text-muted fw-normal">Outbound Cutoff</th>
+              <td>{{ facility.defaultOutboundCutoffTime or '—' }}</td>
+            </tr>
+            <tr>
+              <th class="ps-3 text-muted fw-normal">Sort Window Start</th>
+              <td>{{ facility.defaultSortWindowStart or '—' }}</td>
+            </tr>
+            <tr>
+              <th class="ps-3 text-muted fw-normal">Sort Window End</th>
+              <td>{{ facility.defaultSortWindowEnd or '—' }}</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    {# Audit timestamps #}
+    <div class="card border-0 shadow-sm">
+      <div class="card-header bg-white fw-semibold py-2">
+        <i class="bi bi-clock-history me-2 text-primary"></i>Record Info
+      </div>
+      <div class="card-body p-0">
+        <table class="table table-sm mb-0">
+          <tbody>
+            <tr>
+              <th class="ps-3 text-muted fw-normal" style="width:40%">Created</th>
+              <td>
+                {% if facility.createdAt %}
+                  {{ facility.createdAt.strftime('%Y-%m-%d %H:%M UTC') }}
+                {% else %}—{% endif %}
+              </td>
+            </tr>
+            <tr>
+              <th class="ps-3 text-muted fw-normal">Last Updated</th>
+              <td>
+                {% if facility.updatedAt %}
+                  {{ facility.updatedAt.strftime('%Y-%m-%d %H:%M UTC') }}
+                {% else %}—{% endif %}
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+{% endblock %}

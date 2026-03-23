@@ -1,0 +1,339 @@
+{% extends "base.html" %}
+{% set page_title = 'Edit ' ~ plan.tripPlanCode if plan else 'New Trip Plan' %}
+{% block title %}{{ page_title }} — Middle Mile{% endblock %}
+
+{% block content %}
+
+<div class="page-header d-flex justify-content-between align-items-center">
+  <div>
+    <nav aria-label="breadcrumb" class="mb-1">
+      <ol class="breadcrumb mb-0 small">
+        <li class="breadcrumb-item"><a href="{{ url_for('planning.cycle_list') }}">Planning Cycles</a></li>
+        <li class="breadcrumb-item">
+          <a href="{{ url_for('planning.cycle_detail', cycle_id=cycle._id) }}">{{ cycle.cycleCode }}</a>
+        </li>
+        {% if plan %}
+          <li class="breadcrumb-item">
+            <a href="{{ url_for('planning.trip_plan_detail', cycle_id=cycle._id, plan_id=plan._id) }}">{{ plan.tripPlanCode }}</a>
+          </li>
+          <li class="breadcrumb-item active">Edit</li>
+        {% else %}
+          <li class="breadcrumb-item active">New Trip Plan</li>
+        {% endif %}
+      </ol>
+    </nav>
+    <h1 class="h4 mb-0">
+      {% if plan %}
+        <i class="bi bi-pencil me-2 text-primary"></i>Edit Trip Plan
+      {% else %}
+        <i class="bi bi-plus-circle me-2 text-primary"></i>New Trip Plan
+      {% endif %}
+    </h1>
+  </div>
+</div>
+
+{% include '_flash_messages.html' %}
+
+<form method="POST" action="{{ action_url }}" novalidate>
+  <input type="hidden" name="planningCycleId" value="{{ form_data.get('planningCycleId', cycle._id) }}">
+
+  {# ═══════════════════════════════════
+     Section 1 — Identity
+  ═══════════════════════════════════ #}
+  <div class="card border-0 shadow-sm mb-4">
+    <div class="card-header bg-white fw-semibold py-2">
+      <i class="bi bi-info-circle me-2 text-primary"></i>Identity
+    </div>
+    <div class="card-body">
+      <div class="row g-3">
+
+        <div class="col-md-3">
+          <label for="tripPlanCode" class="form-label">
+            Trip Plan Code <span class="text-danger">*</span>
+          </label>
+          <input type="text" class="form-control font-monospace text-uppercase"
+                 id="tripPlanCode" name="tripPlanCode"
+                 value="{{ form_data.get('tripPlanCode', '') }}"
+                 placeholder="e.g. TP-BUH-CLJ-001"
+                 maxlength="40" required>
+          <div class="form-text">Unique identifier. Stored as uppercase.</div>
+        </div>
+
+        <div class="col-md-3">
+          <label for="status" class="form-label">
+            Status <span class="text-danger">*</span>
+          </label>
+          <select class="form-select" id="status" name="status" required>
+            <option value="">— Select status —</option>
+            {% for s in tp_statuses %}
+            <option value="{{ s.value }}"
+              {% if form_data.get('status') == s.value %}selected{% endif %}>
+              {{ s.value | replace('_', ' ') | title }}
+            </option>
+            {% endfor %}
+          </select>
+        </div>
+
+        <div class="col-md-3">
+          <label for="serviceStrategy" class="form-label">
+            Service Strategy <span class="text-danger">*</span>
+          </label>
+          <select class="form-select" id="serviceStrategy" name="serviceStrategy" required>
+            <option value="">— Select strategy —</option>
+            {% for st in strategies %}
+            <option value="{{ st.value }}"
+              {% if form_data.get('serviceStrategy') == st.value %}selected{% endif %}>
+              {{ st.value | replace('_', ' ') | title }}
+            </option>
+            {% endfor %}
+          </select>
+        </div>
+
+        <div class="col-md-3">
+          <label for="vehicleTypeName" class="form-label">Vehicle Type</label>
+          <input type="text" class="form-control"
+                 id="vehicleTypeName" name="vehicleTypeName"
+                 value="{{ form_data.get('vehicleTypeName', '') }}"
+                 placeholder="e.g. 18t Rigid, 40t Semi"
+                 maxlength="80">
+        </div>
+
+      </div>
+    </div>
+  </div>
+
+  {# ═══════════════════════════════════
+     Section 2 — Routing
+  ═══════════════════════════════════ #}
+  <div class="card border-0 shadow-sm mb-4">
+    <div class="card-header bg-white fw-semibold py-2">
+      <i class="bi bi-arrow-left-right me-2 text-primary"></i>Routing
+    </div>
+    <div class="card-body">
+      <div class="row g-3">
+
+        <div class="col-md-12">
+          <label for="laneId" class="form-label">
+            Lane <span class="text-danger">*</span>
+          </label>
+          <select class="form-select" id="laneId" name="laneId" required
+                  onchange="syncFacilitiesFromLane(this)">
+            <option value="">— Select lane —</option>
+            {% for lane in active_lanes %}
+            <option value="{{ lane._id }}"
+                    data-origin="{{ lane.originFacilityId }}"
+                    data-dest="{{ lane.destinationFacilityId }}"
+                    {% if form_data.get('laneId') == lane._id | string %}selected{% endif %}>
+              {{ lane.laneCode }}
+              {% if lane._originFacility and lane._destinationFacility %}
+                — {{ lane._originFacility.facilityCode }} → {{ lane._destinationFacility.facilityCode }}
+              {% endif %}
+            </option>
+            {% endfor %}
+          </select>
+          <div class="form-text">Selecting a lane will auto-fill origin and destination below.</div>
+        </div>
+
+        <div class="col-md-5">
+          <label for="originFacilityId" class="form-label">
+            Origin Facility <span class="text-danger">*</span>
+          </label>
+          <select class="form-select" id="originFacilityId" name="originFacilityId" required>
+            <option value="">— Select origin —</option>
+            {% for lane in active_lanes %}
+              {% if lane._originFacility %}
+              <option value="{{ lane.originFacilityId }}"
+                {% if form_data.get('originFacilityId') == lane.originFacilityId | string %}selected{% endif %}>
+                {{ lane._originFacility.facilityCode }} — {{ lane._originFacility.name }}
+              </option>
+              {% endif %}
+            {% endfor %}
+          </select>
+          <div class="form-text">Must match the selected lane's origin.</div>
+        </div>
+
+        <div class="col-md-1 text-center d-flex align-items-center justify-content-center pt-4">
+          <i class="bi bi-arrow-right fs-4 text-muted"></i>
+        </div>
+
+        <div class="col-md-5">
+          <label for="destinationFacilityId" class="form-label">
+            Destination Facility <span class="text-danger">*</span>
+          </label>
+          <select class="form-select" id="destinationFacilityId" name="destinationFacilityId" required>
+            <option value="">— Select destination —</option>
+            {% for lane in active_lanes %}
+              {% if lane._destinationFacility %}
+              <option value="{{ lane.destinationFacilityId }}"
+                {% if form_data.get('destinationFacilityId') == lane.destinationFacilityId | string %}selected{% endif %}>
+                {{ lane._destinationFacility.facilityCode }} — {{ lane._destinationFacility.name }}
+              </option>
+              {% endif %}
+            {% endfor %}
+          </select>
+          <div class="form-text">Must match the selected lane's destination.</div>
+        </div>
+
+      </div>
+    </div>
+  </div>
+
+  {# ═══════════════════════════════════
+     Section 3 — Schedule
+  ═══════════════════════════════════ #}
+  <div class="card border-0 shadow-sm mb-4">
+    <div class="card-header bg-white fw-semibold py-2">
+      <i class="bi bi-clock me-2 text-primary"></i>Schedule
+    </div>
+    <div class="card-body">
+      <div class="row g-3">
+
+        <div class="col-md-4">
+          <label for="plannedDepartureAt" class="form-label">
+            Planned Departure <span class="text-danger">*</span>
+          </label>
+          <input type="datetime-local" class="form-control"
+                 id="plannedDepartureAt" name="plannedDepartureAt"
+                 value="{{ form_data.get('plannedDepartureAt', '') }}"
+                 required>
+        </div>
+
+        <div class="col-md-4">
+          <label for="plannedArrivalAt" class="form-label">
+            Planned Arrival <span class="text-danger">*</span>
+          </label>
+          <input type="datetime-local" class="form-control"
+                 id="plannedArrivalAt" name="plannedArrivalAt"
+                 value="{{ form_data.get('plannedArrivalAt', '') }}"
+                 required>
+          <div class="form-text">Must be after planned departure.</div>
+        </div>
+
+        <div class="col-md-4">
+          <label for="requiredArrivalWaveCode" class="form-label">Required Arrival Wave</label>
+          <input type="text" class="form-control font-monospace"
+                 id="requiredArrivalWaveCode" name="requiredArrivalWaveCode"
+                 value="{{ form_data.get('requiredArrivalWaveCode', '') }}"
+                 placeholder="e.g. W2, EARLY"
+                 maxlength="20">
+        </div>
+
+      </div>
+    </div>
+  </div>
+
+  {# ═══════════════════════════════════
+     Section 4 — Capacity
+  ═══════════════════════════════════ #}
+  <div class="card border-0 shadow-sm mb-4">
+    <div class="card-header bg-white fw-semibold py-2">
+      <i class="bi bi-box-seam me-2 text-primary"></i>Capacity
+    </div>
+    <div class="card-body">
+      <div class="row g-3">
+
+        <div class="col-md-2">
+          <label for="plannedWeightKg" class="form-label">Weight (kg)</label>
+          <input type="number" class="form-control" step="0.01" min="0"
+                 id="plannedWeightKg" name="plannedWeightKg"
+                 value="{{ form_data.get('plannedWeightKg', '') }}"
+                 placeholder="0.00">
+        </div>
+
+        <div class="col-md-2">
+          <label for="plannedVolumeM3" class="form-label">Volume (m³)</label>
+          <input type="number" class="form-control" step="0.001" min="0"
+                 id="plannedVolumeM3" name="plannedVolumeM3"
+                 value="{{ form_data.get('plannedVolumeM3', '') }}"
+                 placeholder="0.000">
+        </div>
+
+        <div class="col-md-2">
+          <label for="plannedLoadUnits" class="form-label">Load Units</label>
+          <input type="number" class="form-control" step="1" min="0"
+                 id="plannedLoadUnits" name="plannedLoadUnits"
+                 value="{{ form_data.get('plannedLoadUnits', '') }}"
+                 placeholder="0">
+        </div>
+
+        <div class="col-md-2">
+          <label for="plannedParcelCount" class="form-label">Parcels</label>
+          <input type="number" class="form-control" step="1" min="0"
+                 id="plannedParcelCount" name="plannedParcelCount"
+                 value="{{ form_data.get('plannedParcelCount', '') }}"
+                 placeholder="0">
+        </div>
+
+        <div class="col-md-2">
+          <label for="targetLoadFactor" class="form-label">
+            Load Factor
+            <span class="text-muted small">(0–1)</span>
+          </label>
+          <input type="number" class="form-control" step="0.01" min="0" max="1"
+                 id="targetLoadFactor" name="targetLoadFactor"
+                 value="{{ form_data.get('targetLoadFactor', '') }}"
+                 placeholder="0.00">
+        </div>
+
+      </div>
+    </div>
+  </div>
+
+  {# ═══════════════════════════════════
+     Section 5 — Notes
+  ═══════════════════════════════════ #}
+  <div class="card border-0 shadow-sm mb-4">
+    <div class="card-header bg-white fw-semibold py-2">
+      <i class="bi bi-chat-left-text me-2 text-primary"></i>Planning Notes
+    </div>
+    <div class="card-body">
+      <textarea class="form-control" id="planningNotes" name="planningNotes" rows="3"
+                placeholder="Optional notes for this trip plan.">{{ form_data.get('planningNotes', '') }}</textarea>
+    </div>
+  </div>
+
+  {# ── Submit ── #}
+  <div class="d-flex gap-2">
+    <button type="submit" class="btn btn-primary">
+      <i class="bi bi-check-lg me-1"></i>
+      {% if plan %}Save Changes{% else %}Create Trip Plan{% endif %}
+    </button>
+    {% if plan %}
+      <a href="{{ url_for('planning.trip_plan_detail', cycle_id=cycle._id, plan_id=plan._id) }}"
+         class="btn btn-outline-secondary">Cancel</a>
+    {% else %}
+      <a href="{{ url_for('planning.cycle_detail', cycle_id=cycle._id) }}"
+         class="btn btn-outline-secondary">Cancel</a>
+    {% endif %}
+  </div>
+
+</form>
+
+{# ── Lane → facility sync ── #}
+<script>
+(function () {
+  // Build a map of laneId -> {origin, dest} from the lane select options
+  const laneSelect  = document.getElementById('laneId');
+  const originSel   = document.getElementById('originFacilityId');
+  const destSel     = document.getElementById('destinationFacilityId');
+
+  function syncFacilitiesFromLane(sel) {
+    const opt = sel.selectedOptions[0];
+    if (!opt || !opt.value) return;
+    const originId = opt.dataset.origin;
+    const destId   = opt.dataset.dest;
+    selectIfPresent(originSel, originId);
+    selectIfPresent(destSel,   destId);
+  }
+
+  function selectIfPresent(selectEl, value) {
+    for (const opt of selectEl.options) {
+      if (opt.value === value) { opt.selected = true; return; }
+    }
+  }
+
+  // Expose for inline onchange handler
+  window.syncFacilitiesFromLane = syncFacilitiesFromLane;
+})();
+</script>
+{% endblock %}

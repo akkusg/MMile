@@ -1,0 +1,140 @@
+{% extends "base.html" %}
+{% block title %}Lanes — Middle Mile{% endblock %}
+
+{% block content %}
+
+{# ── Lane type badge colours ── #}
+{% set type_color = {
+    'LINEHAUL':   'primary',
+    'FEEDER':     'success',
+    'CROSS_DOCK': 'info',
+    'DIRECT':     'warning',
+    'OVERFLOW':   'secondary'
+} %}
+
+<div class="page-header d-flex justify-content-between align-items-center">
+  <h1 class="h4 mb-0">
+    <i class="bi bi-arrow-left-right me-2 text-primary"></i>Lanes
+  </h1>
+  <a href="{{ url_for('network.lane_new') }}" class="btn btn-primary btn-sm">
+    <i class="bi bi-plus-lg me-1"></i>New Lane
+  </a>
+</div>
+
+<div class="d-flex align-items-center gap-3 mb-3">
+  <span class="text-muted small">
+    {{ lanes | length }} lane{{ 's' if lanes | length != 1 else '' }}
+    {% if not show_inactive %}(active only){% else %}(including inactive){% endif %}
+  </span>
+  <div class="form-check form-switch mb-0">
+    <input class="form-check-input" type="checkbox" id="showInactive"
+           {% if show_inactive %}checked{% endif %}
+           onchange="location.href='{{ url_for('network.lane_list') }}?show_inactive=' + (this.checked ? '1' : '0')">
+    <label class="form-check-label small" for="showInactive">Show inactive</label>
+  </div>
+</div>
+
+{% if lanes %}
+<div class="card border-0 shadow-sm">
+  <div class="table-responsive">
+    <table class="table table-hover align-middle mb-0">
+      <thead class="table-light">
+        <tr>
+          <th>Code</th>
+          <th>Origin</th>
+          <th></th>
+          <th>Destination</th>
+          <th>Type</th>
+          <th title="Premium Protection">
+            <i class="bi bi-shield-check text-muted" title="Premium Protection"></i>
+          </th>
+          <th title="Reroute Support">
+            <i class="bi bi-arrow-repeat text-muted" title="Reroute Support"></i>
+          </th>
+          <th>Priority</th>
+          <th>Status</th>
+          <th class="text-end">Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for lane in lanes %}
+        {% set orig = lane._originFacility %}
+        {% set dest = lane._destinationFacility %}
+        <tr>
+          <td>
+            <a href="{{ url_for('network.lane_detail', lane_id=lane._id) }}"
+               class="fw-semibold text-decoration-none font-monospace">
+              {{ lane.laneCode }}
+            </a>
+          </td>
+          <td>
+            {% if orig %}
+              <span class="font-monospace small">{{ orig.facilityCode }}</span><br>
+              <span class="text-muted small">{{ orig.city }}</span>
+            {% else %}
+              <span class="text-muted fst-italic">unknown</span>
+            {% endif %}
+          </td>
+          <td class="text-muted px-0"><i class="bi bi-arrow-right"></i></td>
+          <td>
+            {% if dest %}
+              <span class="font-monospace small">{{ dest.facilityCode }}</span><br>
+              <span class="text-muted small">{{ dest.city }}</span>
+            {% else %}
+              <span class="text-muted fst-italic">unknown</span>
+            {% endif %}
+          </td>
+          <td>
+            <span class="badge bg-{{ type_color.get(lane.laneType, 'secondary') }}">
+              {{ lane.laneType | replace('_', ' ') }}
+            </span>
+          </td>
+          <td class="text-center">
+            {% if lane.supportsPremiumProtection %}
+              <i class="bi bi-check-circle-fill text-success" title="Supported"></i>
+            {% else %}
+              <i class="bi bi-dash text-muted"></i>
+            {% endif %}
+          </td>
+          <td class="text-center">
+            {% if lane.supportsReroute %}
+              <i class="bi bi-check-circle-fill text-success" title="Supported"></i>
+            {% else %}
+              <i class="bi bi-dash text-muted"></i>
+            {% endif %}
+          </td>
+          <td>{{ lane.priorityRank if lane.priorityRank is not none else '—' }}</td>
+          <td>
+            {% if lane.isActive %}
+              <span class="badge bg-success-subtle text-success border border-success-subtle">Active</span>
+            {% else %}
+              <span class="badge bg-secondary-subtle text-secondary border border-secondary-subtle">Inactive</span>
+            {% endif %}
+          </td>
+          <td class="text-end">
+            <a href="{{ url_for('network.lane_detail', lane_id=lane._id) }}"
+               class="btn btn-sm btn-outline-secondary me-1" title="View">
+              <i class="bi bi-eye"></i>
+            </a>
+            <a href="{{ url_for('network.lane_edit', lane_id=lane._id) }}"
+               class="btn btn-sm btn-outline-primary" title="Edit">
+              <i class="bi bi-pencil"></i>
+            </a>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% else %}
+<div class="text-center py-5 text-muted">
+  <i class="bi bi-arrow-left-right fs-1 d-block mb-3 opacity-25"></i>
+  <p class="mb-3">No lanes found.</p>
+  <a href="{{ url_for('network.lane_new') }}" class="btn btn-primary btn-sm">
+    <i class="bi bi-plus-lg me-1"></i>Create first lane
+  </a>
+</div>
+{% endif %}
+
+{% endblock %}

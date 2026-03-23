@@ -1,0 +1,191 @@
+{% extends "base.html" %}
+{% set page_title = 'Edit ' ~ cycle.cycleCode if cycle else 'New Planning Cycle' %}
+{% block title %}{{ page_title }} — Middle Mile{% endblock %}
+
+{% block content %}
+
+<div class="page-header d-flex justify-content-between align-items-center">
+  <div>
+    <nav aria-label="breadcrumb" class="mb-1">
+      <ol class="breadcrumb mb-0 small">
+        <li class="breadcrumb-item"><a href="{{ url_for('planning.cycle_list') }}">Planning Cycles</a></li>
+        {% if cycle %}
+          <li class="breadcrumb-item">
+            <a href="{{ url_for('planning.cycle_detail', cycle_id=cycle._id) }}">{{ cycle.cycleCode }}</a>
+          </li>
+          <li class="breadcrumb-item active">Edit</li>
+        {% else %}
+          <li class="breadcrumb-item active">New</li>
+        {% endif %}
+      </ol>
+    </nav>
+    <h1 class="h4 mb-0">
+      {% if cycle %}
+        <i class="bi bi-pencil me-2 text-primary"></i>Edit Planning Cycle
+      {% else %}
+        <i class="bi bi-plus-circle me-2 text-primary"></i>New Planning Cycle
+      {% endif %}
+    </h1>
+  </div>
+</div>
+
+{% include '_flash_messages.html' %}
+
+<form method="POST" action="{{ action_url }}" novalidate>
+
+  {# ═══════════════════════════════════
+     Section 1 — Identity
+  ═══════════════════════════════════ #}
+  <div class="card border-0 shadow-sm mb-4">
+    <div class="card-header bg-white fw-semibold py-2">
+      <i class="bi bi-info-circle me-2 text-primary"></i>Identity
+    </div>
+    <div class="card-body">
+      <div class="row g-3">
+
+        <div class="col-md-3">
+          <label for="cycleCode" class="form-label">
+            Cycle Code <span class="text-danger">*</span>
+          </label>
+          <input type="text" class="form-control font-monospace text-uppercase"
+                 id="cycleCode" name="cycleCode"
+                 value="{{ form_data.get('cycleCode', '') }}"
+                 placeholder="e.g. NIGHTLY-20250120"
+                 maxlength="40" required>
+          <div class="form-text">Unique identifier. Stored as uppercase.</div>
+        </div>
+
+        <div class="col-md-3">
+          <label for="cycleType" class="form-label">
+            Cycle Type <span class="text-danger">*</span>
+          </label>
+          <select class="form-select" id="cycleType" name="cycleType" required>
+            <option value="">— Select type —</option>
+            {% for ct in cycle_types %}
+            <option value="{{ ct.value }}"
+              {% if form_data.get('cycleType') == ct.value %}selected{% endif %}>
+              {{ ct.value | replace('_', ' ') | title }}
+            </option>
+            {% endfor %}
+          </select>
+        </div>
+
+        <div class="col-md-3">
+          <label for="status" class="form-label">
+            Status <span class="text-danger">*</span>
+          </label>
+          <select class="form-select" id="status" name="status" required>
+            <option value="">— Select status —</option>
+            {% for s in cycle_statuses %}
+            <option value="{{ s.value }}"
+              {% if form_data.get('status') == s.value %}selected{% endif %}>
+              {{ s.value | replace('_', ' ') | title }}
+            </option>
+            {% endfor %}
+          </select>
+        </div>
+
+        <div class="col-md-3">
+          <label for="planningDate" class="form-label">
+            Planning Date <span class="text-danger">*</span>
+          </label>
+          <input type="date" class="form-control"
+                 id="planningDate" name="planningDate"
+                 value="{{ form_data.get('planningDate', '') }}"
+                 required>
+        </div>
+
+      </div>
+    </div>
+  </div>
+
+  {# ═══════════════════════════════════
+     Section 2 — Scope
+  ═══════════════════════════════════ #}
+  <div class="card border-0 shadow-sm mb-4">
+    <div class="card-header bg-white fw-semibold py-2">
+      <i class="bi bi-building me-2 text-primary"></i>Scope
+    </div>
+    <div class="card-body">
+      <div class="row g-3">
+
+        <div class="col-md-5">
+          <label for="scopeFacilityId" class="form-label">Scope Facility</label>
+          <select class="form-select" id="scopeFacilityId" name="scopeFacilityId">
+            <option value="">— Global (all facilities) —</option>
+            {% for f in active_facilities %}
+            <option value="{{ f._id }}"
+              {% if form_data.get('scopeFacilityId') == f._id | string %}selected{% endif %}>
+              {{ f.facilityCode }} — {{ f.name }}
+            </option>
+            {% endfor %}
+          </select>
+          <div class="form-text">Leave blank for a global cycle covering all facilities.</div>
+        </div>
+
+      </div>
+    </div>
+  </div>
+
+  {# ═══════════════════════════════════
+     Section 3 — Authorisation
+  ═══════════════════════════════════ #}
+  <div class="card border-0 shadow-sm mb-4">
+    <div class="card-header bg-white fw-semibold py-2">
+      <i class="bi bi-person-check me-2 text-primary"></i>Authorisation
+    </div>
+    <div class="card-body">
+      <div class="row g-3">
+
+        <div class="col-md-4">
+          <label for="createdBy" class="form-label">Created By</label>
+          <input type="text" class="form-control"
+                 id="createdBy" name="createdBy"
+                 value="{{ form_data.get('createdBy', '') }}"
+                 maxlength="120"
+                 placeholder="Name or employee ID">
+        </div>
+
+        <div class="col-md-4">
+          <label for="approvedBy" class="form-label">Approved By</label>
+          <input type="text" class="form-control"
+                 id="approvedBy" name="approvedBy"
+                 value="{{ form_data.get('approvedBy', '') }}"
+                 maxlength="120"
+                 placeholder="Name or employee ID">
+        </div>
+
+      </div>
+    </div>
+  </div>
+
+  {# ═══════════════════════════════════
+     Section 4 — Notes
+  ═══════════════════════════════════ #}
+  <div class="card border-0 shadow-sm mb-4">
+    <div class="card-header bg-white fw-semibold py-2">
+      <i class="bi bi-chat-left-text me-2 text-primary"></i>Notes
+    </div>
+    <div class="card-body">
+      <textarea class="form-control" id="notes" name="notes" rows="3"
+                placeholder="Optional notes or context for this planning cycle.">{{ form_data.get('notes', '') }}</textarea>
+    </div>
+  </div>
+
+  {# ── Submit ── #}
+  <div class="d-flex gap-2">
+    <button type="submit" class="btn btn-primary">
+      <i class="bi bi-check-lg me-1"></i>
+      {% if cycle %}Save Changes{% else %}Create Cycle{% endif %}
+    </button>
+    {% if cycle %}
+      <a href="{{ url_for('planning.cycle_detail', cycle_id=cycle._id) }}"
+         class="btn btn-outline-secondary">Cancel</a>
+    {% else %}
+      <a href="{{ url_for('planning.cycle_list') }}"
+         class="btn btn-outline-secondary">Cancel</a>
+    {% endif %}
+  </div>
+
+</form>
+{% endblock %}
