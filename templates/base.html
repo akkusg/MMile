@@ -168,13 +168,6 @@
             <i class="bi bi-arrow-left-right"></i> Lanes
           </a>
         </li>
-        <li class="nav-item">
-          <a class="nav-link {% if request.endpoint == 'main.network_map' %}active{% endif %}"
-             href="{{ url_for('main.network_map') }}">
-            <i class="bi bi-diagram-3"></i> Network Map
-          </a>
-        </li>
-
         <li><span class="nav-section-label">Operations</span></li>
         <li class="nav-item">
            <a class="nav-link {% if request.blueprint == 'planning' %}active{% endif %}"
