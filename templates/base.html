@@ -93,7 +93,34 @@
     }
     .main-content  { padding: 1.75rem 2rem; }
     .page-header   { border-bottom: 1px solid #dee2e6; padding-bottom: .75rem; margin-bottom: 1.5rem; }
-    .navbar-brand  { font-weight: 700; letter-spacing: .03em; }
+    .navbar-brand {
+      display: inline-flex;
+      align-items: center;
+      gap: .6rem;
+      font-weight: 700;
+      letter-spacing: .02em;
+      text-decoration: none;
+    }
+    .brand-mark {
+      width: 1.75rem;
+      height: 1.75rem;
+      border-radius: .45rem;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: .7rem;
+      font-weight: 700;
+      letter-spacing: .03em;
+      color: #ffffff;
+      background: linear-gradient(145deg, #16a34a 0%, #0ea5e9 52%, #1d4ed8 100%);
+      box-shadow: 0 .25rem .7rem rgba(14, 165, 233, .28);
+    }
+    .brand-word {
+      font-size: 1.05rem;
+      font-weight: 700;
+      line-height: 1;
+      color: #f8fafc;
+    }
     .section-label { font-size: .73rem; font-weight: 600; text-transform: uppercase; letter-spacing: .06em; color: #6c757d; }
     .card-hover    { transition: box-shadow .15s ease-in-out, transform .15s ease-in-out; cursor: pointer; }
     .card-hover:hover { transform: translateY(-2px); box-shadow: 0 .5rem 1rem rgba(0,0,0,.1) !important; }
@@ -121,8 +148,9 @@
 
 <nav class="navbar navbar-expand-lg navbar-dark bg-dark sticky-top">
   <div class="container-fluid">
-    <a class="navbar-brand" href="{{ url_for('main.dashboard') }}">
-      <i class="bi bi-arrow-left-right me-2"></i>Middle Mile
+    <a class="navbar-brand" href="{{ url_for('main.dashboard') }}" aria-label="MMile Home">
+      <span class="brand-mark" aria-hidden="true">MM</span>
+      <span class="brand-word">MMile</span>
     </a>
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navTop">
       <span class="navbar-toggler-icon"></span>
