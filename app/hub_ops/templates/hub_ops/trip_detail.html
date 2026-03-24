@@ -13,6 +13,7 @@
     <div class="small text-muted mt-1">Receiving and reconciliation workflow</div>
   </div>
   <div class="d-flex gap-2">
+    <a class="btn btn-primary btn-sm" href="{{ url_for('hub_ops.unload_scan', trip_id=trip._id) }}">Open Unload Scan</a>
     <a class="btn btn-outline-secondary btn-sm" href="{{ url_for('dispatch.trip_detail', trip_id=trip._id) }}">Dispatch Detail</a>
     <a class="btn btn-outline-secondary btn-sm" href="{{ url_for('hub_ops.inbound_board') }}">Back to Board</a>
   </div>
@@ -23,6 +24,40 @@
   <div class="col-md-3"><div class="card border-0 shadow-sm h-100"><div class="card-body"><div class="text-muted small">Live Execution</div><div><span class="badge {% if trip.liveExecutionStatus in at_risk_live_statuses %}text-bg-danger{% else %}text-bg-info{% endif %} fs-6">{{ trip.liveExecutionStatus or '—' }}</span></div></div></div></div>
   <div class="col-md-3"><div class="card border-0 shadow-sm h-100"><div class="card-body"><div class="text-muted small">Planned Arrival</div><div>{{ trip.plannedArrivalAt.strftime('%Y-%m-%d %H:%M') if trip.plannedArrivalAt else '—' }}</div></div></div></div>
   <div class="col-md-3"><div class="card border-0 shadow-sm h-100"><div class="card-body"><div class="text-muted small">Actual Arrival</div><div>{{ trip.actualArrivalAt.strftime('%Y-%m-%d %H:%M') if trip.actualArrivalAt else '—' }}</div></div></div></div>
+</div>
+
+<div class="card border-0 shadow-sm mb-4">
+  <div class="card-header bg-white fw-semibold py-2 small"><i class="bi bi-activity me-2 text-primary"></i>Operational Completion Summary</div>
+  <div class="card-body">
+    <div class="row g-3 mb-3">
+      <div class="col-md-2"><div class="text-muted small">Expected Units</div><div class="fw-semibold">{{ operational_summary.expected_count if operational_summary.expected_count is not none else '—' }}</div></div>
+      <div class="col-md-2"><div class="text-muted small">Unload Scanned</div><div class="fw-semibold">{{ operational_summary.actual_unload_unique }}</div></div>
+      <div class="col-md-2"><div class="text-muted small">Load Scanned</div><div class="fw-semibold">{{ operational_summary.actual_load_unique }}</div></div>
+      <div class="col-md-2"><div class="text-muted small">Reconciliation</div><div><span class="badge {% if operational_summary.reconciliation_discrepancy %}bg-danger{% else %}bg-success{% endif %}">{{ operational_summary.reconciliation_status }}</span></div></div>
+      <div class="col-md-2"><div class="text-muted small">Load Completeness</div><div><span class="badge {% if operational_summary.load_discrepancy %}bg-danger{% else %}bg-success{% endif %}">{{ operational_summary.load_completeness_status }}</span></div></div>
+      <div class="col-md-2"><div class="text-muted small">Exception Cases</div><div class="fw-semibold">{{ operational_summary.exception_case_count }}</div></div>
+    </div>
+    <div class="small text-muted">
+      {% if operational_summary.expected_count is not none %}
+      Unload: {{ operational_summary.actual_unload_unique }}/{{ operational_summary.expected_count }} | Load: {{ operational_summary.actual_load_unique }}/{{ operational_summary.expected_count }}
+      {% else %}
+      Expected count is not yet available. Scanned counts are still tracked from unique accepted scan events.
+      {% endif %}
+    </div>
+    {% if operational_summary.unload_discrepancy or operational_summary.load_discrepancy %}
+    <div class="alert alert-warning mt-3 mb-0">Operational discrepancy present. Review scan history and reconciliation/readiness before closing execution.</div>
+    {% endif %}
+    {% if operational_summary.latest_key_events %}
+    <div class="mt-3">
+      <div class="small text-muted mb-1">Latest key events</div>
+      <div class="d-flex flex-wrap gap-2">
+        {% for event in operational_summary.latest_key_events %}
+        <span class="badge text-bg-light">{{ event.eventType }}{% if event.eventAt %} @ {{ event.eventAt.strftime('%H:%M') }}{% endif %}</span>
+        {% endfor %}
+      </div>
+    </div>
+    {% endif %}
+  </div>
 </div>
 
 <div class="row g-4 mb-4">

@@ -1,0 +1,117 @@
+{% extends "base.html" %}
+{% block title %}New Handling Event{% endblock %}
+{% block content %}
+<div class="page-header d-flex justify-content-between align-items-center">
+  <div>
+    <h1 class="h4 mb-0"><i class="bi bi-plus-square me-2 text-primary"></i>New Handling Event</h1>
+    <div class="small text-muted mt-1">Manual operational event entry. Scan flows will build on this model later.</div>
+  </div>
+  <a class="btn btn-outline-secondary" href="{{ url_for('hub_ops.handling_event_list') }}">Back to Handling Events</a>
+</div>
+
+<form method="POST" action="{{ action_url }}">
+  <div class="card border-0 shadow-sm mb-4">
+    <div class="card-body">
+      <div class="row g-3">
+        <div class="col-md-3">
+          <label class="form-label" for="eventCode">Event Code</label>
+          <input class="form-control font-monospace text-uppercase" id="eventCode" name="eventCode" value="{{ form_data.get('eventCode', '') }}" required>
+        </div>
+        <div class="col-md-3">
+          <label class="form-label" for="eventType">Event Type</label>
+          <select class="form-select" id="eventType" name="eventType" required>
+            {% for value in event_types %}
+            <option value="{{ value }}" {% if form_data.get('eventType') == value %}selected{% endif %}>{{ value }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="col-md-3">
+          <label class="form-label" for="resultStatus">Result Status</label>
+          <select class="form-select" id="resultStatus" name="resultStatus" required>
+            {% for value in result_statuses %}
+            <option value="{{ value }}" {% if form_data.get('resultStatus') == value %}selected{% endif %}>{{ value }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="col-md-3">
+          <label class="form-label" for="eventAt">Event Time</label>
+          <input class="form-control" type="datetime-local" id="eventAt" name="eventAt" value="{{ form_data.get('eventAt', '') }}" required>
+        </div>
+
+        <div class="col-md-3">
+          <label class="form-label" for="facilityId">Facility</label>
+          <select class="form-select" id="facilityId" name="facilityId">
+            <option value="">Not set</option>
+            {% for facility in facilities %}
+            <option value="{{ facility._id }}" {% if form_data.get('facilityId') == facility._id | string %}selected{% endif %}>{{ facility.facilityCode }} - {{ facility.name }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="col-md-3">
+          <label class="form-label" for="tripId">Trip</label>
+          <select class="form-select" id="tripId" name="tripId">
+            <option value="">Not set</option>
+            {% for trip in trips %}
+            <option value="{{ trip._id }}" {% if form_data.get('tripId') == trip._id | string %}selected{% endif %}>{{ trip.tripCode }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="col-md-3">
+          <label class="form-label" for="loadUnitId">Load Unit</label>
+          <select class="form-select" id="loadUnitId" name="loadUnitId">
+            <option value="">Not set</option>
+            {% for unit in load_units %}
+            <option value="{{ unit._id }}" {% if form_data.get('loadUnitId') == unit._id | string %}selected{% endif %}>{{ unit.loadUnitCode }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="col-md-3">
+          <label class="form-label" for="gateId">Gate</label>
+          <select class="form-select" id="gateId" name="gateId">
+            <option value="">Not set</option>
+            {% for gate in gates %}
+            <option value="{{ gate._id }}" {% if form_data.get('gateId') == gate._id | string %}selected{% endif %}>{{ gate.gateCode }} ({{ gate.gateType }})</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="col-md-3">
+          <label class="form-label" for="chuteId">Chute</label>
+          <select class="form-select" id="chuteId" name="chuteId">
+            <option value="">Not set</option>
+            {% for chute in chutes %}
+            <option value="{{ chute._id }}" {% if form_data.get('chuteId') == chute._id | string %}selected{% endif %}>{{ chute.chuteCode }}</option>
+            {% endfor %}
+          </select>
+        </div>
+
+        <div class="col-md-3">
+          <label class="form-label" for="operatorName">Operator Name</label>
+          <input class="form-control" id="operatorName" name="operatorName" value="{{ form_data.get('operatorName', '') }}">
+        </div>
+        <div class="col-md-3">
+          <label class="form-label" for="operatorCode">Operator Code</label>
+          <input class="form-control" id="operatorCode" name="operatorCode" value="{{ form_data.get('operatorCode', '') }}">
+        </div>
+        <div class="col-md-3">
+          <label class="form-label" for="deviceCode">Device Code</label>
+          <input class="form-control" id="deviceCode" name="deviceCode" value="{{ form_data.get('deviceCode', '') }}">
+        </div>
+        <div class="col-md-3">
+          <label class="form-label" for="scannedCode">Scanned Code</label>
+          <input class="form-control font-monospace" id="scannedCode" name="scannedCode" value="{{ form_data.get('scannedCode', '') }}">
+        </div>
+
+        <div class="col-md-12">
+          <label class="form-label" for="notes">Notes</label>
+          <textarea class="form-control" id="notes" name="notes" rows="3">{{ form_data.get('notes', '') }}</textarea>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="d-flex gap-2">
+    <button class="btn btn-primary" type="submit">Create Handling Event</button>
+    <a class="btn btn-outline-secondary" href="{{ url_for('hub_ops.handling_event_list') }}">Cancel</a>
+  </div>
+</form>
+{% endblock %}

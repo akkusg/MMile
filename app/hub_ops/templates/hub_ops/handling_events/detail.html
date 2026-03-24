@@ -1,0 +1,70 @@
+{% extends "base.html" %}
+{% block title %}{{ event.eventCode }}{% endblock %}
+{% block content %}
+<div class="page-header d-flex justify-content-between align-items-center">
+  <div>
+    <h1 class="h4 mb-0 font-monospace">{{ event.eventCode }}</h1>
+    <div class="small text-muted mt-1">Handling event detail</div>
+  </div>
+  <div class="d-flex gap-2">
+    <a class="btn btn-outline-secondary" href="{{ url_for('hub_ops.handling_event_list') }}">Back to Handling Events</a>
+    <a class="btn btn-outline-primary" href="{{ url_for('hub_ops.handling_event_new', tripId=event.tripId or '', loadUnitId=event.loadUnitId or '', facilityId=event.facilityId or '', gateId=event.gateId or '') }}">Create Similar Event</a>
+  </div>
+</div>
+
+<div class="row g-4">
+  <div class="col-md-6">
+    <div class="card border-0 shadow-sm h-100">
+      <div class="card-header bg-white fw-semibold py-2 small">Core Fields</div>
+      <div class="card-body small">
+        <dl class="row mb-0">
+          <dt class="col-sm-4 text-muted fw-normal">Event Type</dt><dd class="col-sm-8"><span class="badge bg-light text-dark">{{ event.eventType }}</span></dd>
+          <dt class="col-sm-4 text-muted fw-normal">Result</dt><dd class="col-sm-8">{% if event.resultStatus == 'SUCCESS' %}<span class="badge bg-success">SUCCESS</span>{% elif event.resultStatus == 'WARNING' %}<span class="badge bg-warning text-dark">WARNING</span>{% else %}<span class="badge bg-danger">FAILED</span>{% endif %}</dd>
+          <dt class="col-sm-4 text-muted fw-normal">Event Time</dt><dd class="col-sm-8">{{ event.eventAt.strftime('%Y-%m-%d %H:%M:%S') if event.eventAt else '—' }}</dd>
+          <dt class="col-sm-4 text-muted fw-normal">Scanned Code</dt><dd class="col-sm-8 font-monospace">{{ event.scannedCode or '—' }}</dd>
+          <dt class="col-sm-4 text-muted fw-normal">Operator Name</dt><dd class="col-sm-8">{{ event.operatorName or '—' }}</dd>
+          <dt class="col-sm-4 text-muted fw-normal">Operator Code</dt><dd class="col-sm-8">{{ event.operatorCode or '—' }}</dd>
+          <dt class="col-sm-4 text-muted fw-normal">Device Code</dt><dd class="col-sm-8">{{ event.deviceCode or '—' }}</dd>
+        </dl>
+      </div>
+    </div>
+  </div>
+
+  <div class="col-md-6">
+    <div class="card border-0 shadow-sm h-100">
+      <div class="card-header bg-white fw-semibold py-2 small">Operational References</div>
+      <div class="card-body small">
+        <dl class="row mb-0">
+          <dt class="col-sm-4 text-muted fw-normal">Facility</dt>
+          <dd class="col-sm-8">{% if event._facility %}<span class="font-monospace">{{ event._facility.facilityCode }}</span>{% else %}—{% endif %}</dd>
+
+          <dt class="col-sm-4 text-muted fw-normal">Trip</dt>
+          <dd class="col-sm-8">{% if event._trip %}<a class="font-monospace text-decoration-none" href="{{ url_for('dispatch.trip_detail', trip_id=event._trip._id) }}">{{ event._trip.tripCode }}</a>{% else %}—{% endif %}</dd>
+
+          <dt class="col-sm-4 text-muted fw-normal">Load Unit</dt>
+          <dd class="col-sm-8">{% if event._loadUnit %}<a class="font-monospace text-decoration-none" href="{{ url_for('dispatch.load_unit_detail', load_unit_id=event._loadUnit._id) }}">{{ event._loadUnit.loadUnitCode }}</a>{% else %}—{% endif %}</dd>
+
+          <dt class="col-sm-4 text-muted fw-normal">Gate</dt>
+          <dd class="col-sm-8">{{ event._gate.gateCode if event._gate else '—' }}</dd>
+
+          <dt class="col-sm-4 text-muted fw-normal">Chute</dt>
+          <dd class="col-sm-8">{{ event._chute.chuteCode if event._chute else '—' }}</dd>
+        </dl>
+      </div>
+    </div>
+  </div>
+
+  <div class="col-md-12">
+    <div class="card border-0 shadow-sm">
+      <div class="card-header bg-white fw-semibold py-2 small">Notes & Audit Timestamps</div>
+      <div class="card-body small">
+        <div class="mb-3">{{ event.notes or 'No notes.' }}</div>
+        <dl class="row mb-0">
+          <dt class="col-sm-2 text-muted fw-normal">Created At</dt><dd class="col-sm-10">{{ event.createdAt.strftime('%Y-%m-%d %H:%M:%S') if event.createdAt else '—' }}</dd>
+          <dt class="col-sm-2 text-muted fw-normal">Updated At</dt><dd class="col-sm-10">{{ event.updatedAt.strftime('%Y-%m-%d %H:%M:%S') if event.updatedAt else '—' }}</dd>
+        </dl>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

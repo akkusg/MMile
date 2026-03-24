@@ -14,4 +14,20 @@
     <a class="btn btn-primary" href="{{ url_for('hub_ops.inbound_board') }}">Inbound Board</a>
   </div>
 </div>
+
+<div class="card border-0 shadow-sm mb-3">
+  <div class="card-header bg-light d-flex flex-wrap gap-2 align-items-center">
+    <span class="small text-muted me-2">Quick launch</span>
+    <a class="btn btn-sm btn-outline-primary" href="{{ url_for('hub_ops.unload_scan_launcher') }}">Inbound Scan</a>
+    <a class="btn btn-sm btn-outline-success" href="{{ url_for('hub_ops.load_scan_launcher') }}">Outbound Scan</a>
+    <a class="btn btn-sm btn-outline-danger" href="{{ url_for('hub_ops.exception_overflow_scan') }}">Exception / Overflow</a>
+    <a class="btn btn-sm btn-outline-secondary" href="{{ url_for('hub_ops.overflow_bin_list') }}">Overflow Bins</a>
+    <a class="btn btn-sm btn-outline-secondary" href="{{ url_for('hub_ops.handling_event_list') }}">Handling Events</a>
+  </div>
+  <div class="card-body">
+    <p class="mb-0 text-muted">
+      Use the scan launchers to pick a trip and open the operator scan flow directly.
+    </p>
+  </div>
+</div>
 {% endblock %}

@@ -1,0 +1,99 @@
+{% extends "base.html" %}
+{% block title %}Overflow Bins{% endblock %}
+{% block content %}
+<div class="page-header d-flex justify-content-between align-items-center">
+  <div>
+    <h1 class="h4 mb-0"><i class="bi bi-inboxes me-2 text-primary"></i>Overflow Bins</h1>
+    <div class="small text-muted mt-1">Manual overflow and exception hold bin definitions by facility.</div>
+  </div>
+  <a class="btn btn-primary" href="{{ url_for('hub_ops.overflow_bin_new') }}">New Overflow Bin</a>
+</div>
+
+<div class="card border-0 shadow-sm mb-4">
+  <div class="card-body">
+    <form method="GET" action="{{ url_for('hub_ops.overflow_bin_list') }}">
+      <div class="row g-3 align-items-end">
+        <div class="col-md-4">
+          <label for="facilityId" class="form-label small">Facility</label>
+          <select id="facilityId" name="facilityId" class="form-select form-select-sm">
+            <option value="">All facilities</option>
+            {% for facility in facilities %}
+            <option value="{{ facility._id }}" {% if filters.facilityId == facility._id | string %}selected{% endif %}>{{ facility.facilityCode }} — {{ facility.name }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="col-md-3">
+          <label for="binType" class="form-label small">Bin Type</label>
+          <select id="binType" name="binType" class="form-select form-select-sm">
+            <option value="">All</option>
+            {% for value in bin_types %}
+            <option value="{{ value }}" {% if filters.binType == value %}selected{% endif %}>{{ value }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="col-md-3">
+          <label for="status" class="form-label small">Status</label>
+          <select id="status" name="status" class="form-select form-select-sm">
+            <option value="">All</option>
+            {% for value in statuses %}
+            <option value="{{ value }}" {% if filters.status == value %}selected{% endif %}>{{ value }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="col-md-2">
+          <div class="form-check form-switch mt-4">
+            <input class="form-check-input" type="checkbox" id="show_inactive" name="show_inactive" value="1" {% if show_inactive %}checked{% endif %}>
+            <label class="form-check-label small" for="show_inactive">Show inactive</label>
+          </div>
+        </div>
+        <div class="col-md-3 d-flex gap-2">
+          <button class="btn btn-sm btn-primary" type="submit">Apply</button>
+          <a class="btn btn-sm btn-outline-secondary" href="{{ url_for('hub_ops.overflow_bin_list') }}">Reset</a>
+        </div>
+      </div>
+    </form>
+  </div>
+</div>
+
+<div class="card border-0 shadow-sm">
+  <div class="table-responsive">
+    <table class="table table-sm align-middle mb-0">
+      <thead class="table-light">
+        <tr>
+          <th>Bin Code</th>
+          <th>Facility</th>
+          <th>Bin Type</th>
+          <th>Status</th>
+          <th>Notes</th>
+          <th class="text-end">Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for item in bins %}
+        <tr>
+          <td class="font-monospace fw-semibold">{{ item.binCode }}</td>
+          <td>{{ item._facility.facilityCode if item._facility else '—' }}</td>
+          <td><span class="badge text-bg-light">{{ item.binType }}</span></td>
+          <td>
+            {% if item.status == 'ACTIVE' %}
+            <span class="badge text-bg-success">ACTIVE</span>
+            {% elif item.status == 'BLOCKED' %}
+            <span class="badge text-bg-warning">BLOCKED</span>
+            {% else %}
+            <span class="badge text-bg-secondary">INACTIVE</span>
+            {% endif %}
+          </td>
+          <td class="small">{{ item.notes or '—' }}</td>
+          <td class="text-end d-flex justify-content-end gap-1">
+            <a class="btn btn-sm btn-outline-secondary" href="{{ url_for('hub_ops.overflow_bin_detail', bin_id=item._id) }}">View</a>
+            <a class="btn btn-sm btn-outline-primary" href="{{ url_for('hub_ops.overflow_bin_edit', bin_id=item._id) }}">Edit</a>
+          </td>
+        </tr>
+        {% else %}
+        <tr><td colspan="6" class="text-center text-muted py-4">No overflow bins found.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

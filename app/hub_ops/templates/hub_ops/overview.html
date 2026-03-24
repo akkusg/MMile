@@ -1,0 +1,115 @@
+{% extends "base.html" %}
+{% block title %}Hub Ops Overview{% endblock %}
+{% block content %}
+<div class="page-header d-flex justify-content-between align-items-center flex-wrap gap-2">
+  <div>
+    <h1 class="h4 mb-0"><i class="bi bi-building me-2 text-primary"></i>Hub Ops Overview</h1>
+    <p class="text-muted mb-0">Operational snapshot for inbound and outbound execution.</p>
+  </div>
+  <div class="d-flex gap-2 flex-wrap">
+    <a class="btn btn-outline-primary" href="{{ url_for('hub_ops.inbound_board') }}">Inbound Board</a>
+    <a class="btn btn-outline-primary" href="{{ url_for('hub_ops.outbound_board') }}">Outbound Board</a>
+    <a class="btn btn-outline-danger" href="{{ url_for('hub_ops.exception_overflow_scan') }}">Exception / Overflow</a>
+  </div>
+</div>
+
+<div class="row g-3 mb-4">
+  <div class="col-md-3">
+    <div class="card border-0 shadow-sm h-100">
+      <div class="card-body">
+        <div class="small text-muted">Inbound Trips</div>
+        <div class="fs-3 fw-bold">{{ inbound_summary.get('trips_inbound', 0) }}</div>
+      </div>
+    </div>
+  </div>
+  <div class="col-md-3">
+    <div class="card border-0 shadow-sm h-100">
+      <div class="card-body">
+        <div class="small text-muted">Awaiting Dock</div>
+        <div class="fs-3 fw-bold text-warning">{{ inbound_summary.get('awaiting_dock', 0) }}</div>
+      </div>
+    </div>
+  </div>
+  <div class="col-md-3">
+    <div class="card border-0 shadow-sm h-100">
+      <div class="card-body">
+        <div class="small text-muted">Unloading</div>
+        <div class="fs-3 fw-bold text-primary">{{ inbound_summary.get('unloading', 0) }}</div>
+      </div>
+    </div>
+  </div>
+  <div class="col-md-3">
+    <div class="card border-0 shadow-sm h-100">
+      <div class="card-body">
+        <div class="small text-muted">Inbound Discrepancies</div>
+        <div class="fs-3 fw-bold text-danger">{{ inbound_summary.get('discrepancies_found', 0) }}</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="row g-3 mb-4">
+  <div class="col-md-2">
+    <div class="card border-0 shadow-sm h-100">
+      <div class="card-body">
+        <div class="small text-muted">Outbound Trips</div>
+        <div class="fs-4 fw-bold">{{ outbound_summary.get('total_outbound_trips', 0) }}</div>
+      </div>
+    </div>
+  </div>
+  <div class="col-md-2">
+    <div class="card border-0 shadow-sm h-100">
+      <div class="card-body">
+        <div class="small text-muted">Ready To Dispatch</div>
+        <div class="fs-4 fw-bold text-warning">{{ outbound_summary.get('ready_to_dispatch', 0) }}</div>
+      </div>
+    </div>
+  </div>
+  <div class="col-md-2">
+    <div class="card border-0 shadow-sm h-100">
+      <div class="card-body">
+        <div class="small text-muted">Ready For Dispatch</div>
+        <div class="fs-4 fw-bold text-success">{{ outbound_summary.get('ready_for_dispatch', 0) }}</div>
+      </div>
+    </div>
+  </div>
+  <div class="col-md-2">
+    <div class="card border-0 shadow-sm h-100">
+      <div class="card-body">
+        <div class="small text-muted">Blocked Readiness</div>
+        <div class="fs-4 fw-bold text-danger">{{ outbound_summary.get('blocked_readiness', 0) }}</div>
+      </div>
+    </div>
+  </div>
+  <div class="col-md-2">
+    <div class="card border-0 shadow-sm h-100">
+      <div class="card-body">
+        <div class="small text-muted">Manifest Not Closed</div>
+        <div class="fs-4 fw-bold text-danger">{{ outbound_summary.get('manifest_not_closed', 0) }}</div>
+      </div>
+    </div>
+  </div>
+  <div class="col-md-2">
+    <div class="card border-0 shadow-sm h-100">
+      <div class="card-body">
+        <div class="small text-muted">Incomplete Load</div>
+        <div class="fs-4 fw-bold text-danger">{{ outbound_summary.get('incomplete_load', 0) }}</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="card border-0 shadow-sm">
+  <div class="card-header bg-light d-flex flex-wrap gap-2 align-items-center">
+    <span class="small text-muted me-2">Quick launch</span>
+    <a class="btn btn-sm btn-outline-primary" href="{{ url_for('hub_ops.unload_scan_launcher') }}">Inbound Scan</a>
+    <a class="btn btn-sm btn-outline-success" href="{{ url_for('hub_ops.load_scan_launcher') }}">Outbound Scan</a>
+    <a class="btn btn-sm btn-outline-danger" href="{{ url_for('hub_ops.exception_overflow_scan') }}">Exception / Overflow</a>
+    <a class="btn btn-sm btn-outline-secondary" href="{{ url_for('hub_ops.overflow_bin_list') }}">Overflow Bins</a>
+    <a class="btn btn-sm btn-outline-secondary" href="{{ url_for('hub_ops.handling_event_list') }}">Handling Events</a>
+  </div>
+  <div class="card-body">
+    <p class="mb-0 text-muted">Use quick launch actions for operator workflows and issue handling.</p>
+  </div>
+</div>
+{% endblock %}

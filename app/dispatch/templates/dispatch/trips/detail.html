@@ -32,6 +32,12 @@
     </nav>
     <h1 class="h4 mb-0 font-monospace">{{ trip.tripCode }}</h1>
   </div>
+  <div>
+    <div class="btn-group btn-group-sm" role="group">
+      <a class="btn btn-primary" href="{{ url_for('hub_ops.unload_scan', trip_id=trip._id) }}">Open Unload Scan</a>
+      <a class="btn btn-outline-primary" href="{{ url_for('hub_ops.load_scan', trip_id=trip._id) }}">Open Load Scan</a>
+    </div>
+  </div>
 </div>
 
 {% include '_flash_messages.html' %}
@@ -131,6 +137,10 @@
       {% else %}
         <div class="text-muted">No reconciliation yet.</div>
       {% endif %}
+      <div class="text-muted mt-1">Unload scanned unique: {{ operational_summary.actual_unload_unique }} / {{ operational_summary.expected_count if operational_summary.expected_count is not none else '—' }}</div>
+      {% if operational_summary.reconciliation_discrepancy %}
+      <div class="mt-1"><span class="badge bg-warning text-dark">Reconciliation discrepancy</span></div>
+      {% endif %}
     </div>
     <a class="btn btn-sm btn-outline-primary" href="{{ url_for('hub_ops.trip_detail', trip_id=trip._id) }}">Open Hub Ops</a>
   </div>
@@ -208,6 +218,43 @@
 </div>
 
 <div class="card border-0 shadow-sm mb-4">
+  <div class="card-header bg-white fw-semibold py-2 small d-flex justify-content-between align-items-center">
+    <span><i class="bi bi-journal-medical me-2 text-primary"></i>Handling Events</span>
+    <a class="btn btn-sm btn-outline-primary" href="{{ url_for('hub_ops.handling_event_new', tripId=trip._id, facilityId=trip.originFacilityId or '', gateId=outbound_gate_assignment.gateId if outbound_gate_assignment else '') }}">Add Handling Event</a>
+  </div>
+  {% if related_handling_events %}
+  <div class="table-responsive">
+    <table class="table table-sm align-middle mb-0">
+      <thead class="table-light">
+        <tr>
+          <th>Event Type</th>
+          <th>Event Time</th>
+          <th>Result</th>
+          <th>Operator</th>
+          <th class="text-end">Detail</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for event in related_handling_events %}
+        <tr class="{% if event.resultStatus == 'FAILED' %}table-danger{% elif event.resultStatus == 'WARNING' %}table-warning{% endif %}">
+          <td><span class="badge bg-light text-dark">{{ event.eventType }}</span></td>
+          <td>{{ event.eventAt.strftime('%Y-%m-%d %H:%M') if event.eventAt else '—' }}</td>
+          <td>
+            {% if event.resultStatus == 'SUCCESS' %}<span class="badge bg-success">SUCCESS</span>{% elif event.resultStatus == 'WARNING' %}<span class="badge bg-warning text-dark">WARNING</span>{% else %}<span class="badge bg-danger">FAILED</span>{% endif %}
+          </td>
+          <td>{{ event.operatorName or event.operatorCode or '—' }}</td>
+          <td class="text-end"><a class="btn btn-sm btn-outline-secondary" href="{{ url_for('hub_ops.handling_event_detail', event_id=event._id) }}">View</a></td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <div class="card-body small text-muted">No handling events linked to this trip yet.</div>
+  {% endif %}
+</div>
+
+<div class="card border-0 shadow-sm mb-4">
   <div class="card-header bg-white fw-semibold py-2 small"><i class="bi bi-clipboard2-check me-2 text-primary"></i>Outbound Readiness</div>
   <div class="card-body">
     {% set readiness_status = execution_check.readinessStatus if execution_check else 'NOT_READY' %}
@@ -224,6 +271,10 @@
         {% endif %}
         {% if execution_check and execution_check._readinessReasons %}
           <div class="small text-muted mt-2">{{ execution_check._readinessReasons | join(', ') }}</div>
+        {% endif %}
+        <div class="small text-muted mt-2">Load scanned unique: {{ operational_summary.actual_load_unique }} / {{ operational_summary.expected_count if operational_summary.expected_count is not none else '—' }}</div>
+        {% if operational_summary.load_discrepancy %}
+        <div class="mt-1"><span class="badge bg-warning text-dark">Load completeness discrepancy</span></div>
         {% endif %}
       </div>
       {% if not execution_check_editable %}

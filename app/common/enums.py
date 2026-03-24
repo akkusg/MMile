@@ -275,3 +275,50 @@ class LoadCompletenessStatus(str, Enum):
     PARTIAL     = "PARTIAL"
     COMPLETE    = "COMPLETE"
     DISCREPANCY = "DISCREPANCY"
+
+
+class HandlingEventType(str, Enum):
+    TRIP_ARRIVAL_CONFIRMED = "TRIP_ARRIVAL_CONFIRMED"
+    GATE_CHECK_IN          = "GATE_CHECK_IN"
+    UNLOAD_STARTED         = "UNLOAD_STARTED"
+    LOAD_UNIT_UNLOADED     = "LOAD_UNIT_UNLOADED"
+    UNLOAD_COMPLETED       = "UNLOAD_COMPLETED"
+    LOAD_STARTED           = "LOAD_STARTED"
+    LOAD_UNIT_LOADED       = "LOAD_UNIT_LOADED"
+    LOAD_COMPLETED         = "LOAD_COMPLETED"
+    SENT_TO_EXCEPTION      = "SENT_TO_EXCEPTION"
+    SENT_TO_OVERFLOW       = "SENT_TO_OVERFLOW"
+    GATE_CHECK_OUT         = "GATE_CHECK_OUT"
+
+
+class HandlingEventResultStatus(str, Enum):
+    SUCCESS = "SUCCESS"
+    WARNING = "WARNING"
+    FAILED  = "FAILED"
+
+
+class UnloadSessionStatus(str, Enum):
+    NOT_STARTED = "NOT_STARTED"
+    ACTIVE      = "ACTIVE"
+    COMPLETED   = "COMPLETED"
+    CANCELLED   = "CANCELLED"
+
+
+class LoadSessionStatus(str, Enum):
+    NOT_STARTED = "NOT_STARTED"
+    ACTIVE      = "ACTIVE"
+    COMPLETED   = "COMPLETED"
+    CANCELLED   = "CANCELLED"
+
+
+class OverflowBinType(str, Enum):
+    OVERFLOW       = "OVERFLOW"
+    MANUAL_BIN     = "MANUAL_BIN"
+    DAMAGE_HOLD    = "DAMAGE_HOLD"
+    EXCEPTION_HOLD = "EXCEPTION_HOLD"
+
+
+class OverflowBinStatus(str, Enum):
+    ACTIVE   = "ACTIVE"
+    BLOCKED  = "BLOCKED"
+    INACTIVE = "INACTIVE"

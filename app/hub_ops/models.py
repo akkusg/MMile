@@ -40,6 +40,41 @@ def ensure_indexes(db):
 	assignments.create_index("assignmentType", name="ix_gate_assignment_type")
 	assignments.create_index("plannedStartAt", name="ix_gate_assignment_planned_start")
 
+	handling_events = db.handling_events
+	handling_events.create_index("eventCode", unique=True, name="ux_handling_event_code")
+	handling_events.create_index("eventType", name="ix_handling_event_type")
+	handling_events.create_index("resultStatus", name="ix_handling_event_result_status")
+	handling_events.create_index("eventAt", name="ix_handling_event_event_at")
+	handling_events.create_index("createdAt", name="ix_handling_event_created_at")
+	handling_events.create_index("facilityId", name="ix_handling_event_facility_id")
+	handling_events.create_index("tripId", name="ix_handling_event_trip_id")
+	handling_events.create_index("loadUnitId", name="ix_handling_event_load_unit_id")
+	handling_events.create_index("gateId", name="ix_handling_event_gate_id")
+	handling_events.create_index("chuteId", name="ix_handling_event_chute_id")
+
+	unload_sessions = db.unload_sessions
+	unload_sessions.create_index("tripId", name="ix_unload_session_trip_id")
+	unload_sessions.create_index("facilityId", name="ix_unload_session_facility_id")
+	unload_sessions.create_index("gateId", name="ix_unload_session_gate_id")
+	unload_sessions.create_index("status", name="ix_unload_session_status")
+	unload_sessions.create_index("startedAt", name="ix_unload_session_started_at")
+	unload_sessions.create_index("updatedAt", name="ix_unload_session_updated_at")
+
+	load_sessions = db.load_sessions
+	load_sessions.create_index("tripId", name="ix_load_session_trip_id")
+	load_sessions.create_index("facilityId", name="ix_load_session_facility_id")
+	load_sessions.create_index("gateId", name="ix_load_session_gate_id")
+	load_sessions.create_index("status", name="ix_load_session_status")
+	load_sessions.create_index("startedAt", name="ix_load_session_started_at")
+	load_sessions.create_index("updatedAt", name="ix_load_session_updated_at")
+
+	overflow_bins = db.overflow_bins
+	overflow_bins.create_index([("facilityId", 1), ("binCode", 1)], unique=True, name="ux_overflow_bin_facility_code")
+	overflow_bins.create_index("facilityId", name="ix_overflow_bin_facility_id")
+	overflow_bins.create_index("binType", name="ix_overflow_bin_type")
+	overflow_bins.create_index("status", name="ix_overflow_bin_status")
+	overflow_bins.create_index("updatedAt", name="ix_overflow_bin_updated_at")
+
 	reconciliations = db.trip_reconciliations
 	reconciliations.create_index("tripId", unique=True, name="ux_trip_reconciliation_trip_id")
 	reconciliations.create_index("reconciliationStatus", name="ix_trip_reconciliation_status")

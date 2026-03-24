@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% block title %}{{ overflow_bin.binCode }}{% endblock %}
+{% block content %}
+<div class="page-header d-flex justify-content-between align-items-center">
+  <div>
+    <h1 class="h4 mb-0 font-monospace">{{ overflow_bin.binCode }}</h1>
+    <div class="small text-muted mt-1">{{ overflow_bin._facility.facilityCode if overflow_bin._facility else '—' }} | {{ overflow_bin.binType }}</div>
+  </div>
+  <div class="d-flex gap-2">
+    <a class="btn btn-outline-primary" href="{{ url_for('hub_ops.overflow_bin_edit', bin_id=overflow_bin._id) }}">Edit Overflow Bin</a>
+    <a class="btn btn-outline-danger" href="{{ url_for('hub_ops.exception_overflow_scan') }}">Open Diversion Scan</a>
+  </div>
+</div>
+
+<div class="row g-4">
+  <div class="col-md-6">
+    <div class="card border-0 shadow-sm h-100">
+      <div class="card-header bg-white fw-semibold py-2 small">Bin Details</div>
+      <div class="card-body small">
+        <dl class="row mb-0">
+          <dt class="col-sm-4 text-muted fw-normal">Facility</dt><dd class="col-sm-8">{{ overflow_bin._facility.facilityCode if overflow_bin._facility else '—' }}</dd>
+          <dt class="col-sm-4 text-muted fw-normal">Type</dt><dd class="col-sm-8">{{ overflow_bin.binType }}</dd>
+          <dt class="col-sm-4 text-muted fw-normal">Status</dt><dd class="col-sm-8">{{ overflow_bin.status }}</dd>
+          <dt class="col-sm-4 text-muted fw-normal">Created</dt><dd class="col-sm-8">{{ overflow_bin.createdAt.strftime('%Y-%m-%d %H:%M') if overflow_bin.createdAt else '—' }}</dd>
+          <dt class="col-sm-4 text-muted fw-normal">Updated</dt><dd class="col-sm-8">{{ overflow_bin.updatedAt.strftime('%Y-%m-%d %H:%M') if overflow_bin.updatedAt else '—' }}</dd>
+        </dl>
+      </div>
+    </div>
+  </div>
+  <div class="col-md-6">
+    <div class="card border-0 shadow-sm h-100">
+      <div class="card-header bg-white fw-semibold py-2 small">Operational Notes</div>
+      <div class="card-body small">
+        {{ overflow_bin.notes or 'No notes.' }}
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

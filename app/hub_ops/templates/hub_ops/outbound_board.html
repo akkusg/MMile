@@ -135,6 +135,10 @@
             {% else %}
               <span class="badge bg-secondary">NOT_READY</span>
             {% endif %}
+            <div class="small text-muted mt-1">Load {{ trip._operationalSummary.actual_load_unique }}/{{ trip._operationalSummary.expected_count if trip._operationalSummary.expected_count is not none else '—' }}</div>
+            {% if trip._operationalSummary.load_discrepancy %}
+            <div><span class="badge text-bg-warning mt-1">Load discrepancy</span></div>
+            {% endif %}
             {% if reasons %}
               <div class="small text-muted mt-1">{{ reasons[0] }}</div>
             {% endif %}
@@ -149,6 +153,7 @@
           </td>
           <td class="text-end d-flex justify-content-end gap-1">
             <a class="btn btn-sm btn-outline-secondary" href="{{ url_for('dispatch.trip_detail', trip_id=trip._id) }}">Trip</a>
+            <a class="btn btn-sm btn-primary" href="{{ url_for('hub_ops.load_scan', trip_id=trip._id) }}">Load Scan</a>
             <a class="btn btn-sm btn-outline-primary" href="{{ url_for('hub_ops.gate_assignment_new', tripId=trip._id) if not trip._outboundGateAssignment else url_for('hub_ops.gate_assignment_detail', assignment_id=trip._outboundGateAssignment._id) }}">{{ 'Assign Gate' if not trip._outboundGateAssignment else 'Gate Detail' }}</a>
           </td>
         </tr>

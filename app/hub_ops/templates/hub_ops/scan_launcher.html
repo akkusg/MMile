@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{% block title %}{{ title }}{% endblock %}
+{% block content %}
+<div class="page-header d-flex justify-content-between align-items-center">
+  <div>
+    <h1 class="h4 mb-0"><i class="bi bi-upc-scan me-2 text-primary"></i>{{ title }}</h1>
+    <div class="small text-muted mt-1">{{ subtitle }}</div>
+  </div>
+  <a class="btn btn-outline-secondary" href="{{ board_url }}">{{ board_label }}</a>
+</div>
+
+<div class="card border-0 shadow-sm">
+  <div class="card-body">
+    <form method="POST" action="{{ action_url }}">
+      <div class="row g-3 align-items-end">
+        <div class="col-md-8">
+          <label class="form-label" for="tripId">Trip</label>
+          <select class="form-select" id="tripId" name="tripId" required>
+            <option value="">Select trip</option>
+            {% for trip in trip_options %}
+            <option value="{{ trip._id }}" {% if selected_trip_id == trip._id | string %}selected{% endif %}>
+              {{ trip.tripCode }} | {{ trip.status }} | {{ trip._originFacility.facilityCode if trip._originFacility else '—' }} -> {{ trip._destinationFacility.facilityCode if trip._destinationFacility else '—' }}
+            </option>
+            {% endfor %}
+          </select>
+          {% if not trip_options %}
+          <div class="form-text text-warning">No trips currently available in this board context.</div>
+          {% endif %}
+        </div>
+        <div class="col-md-4 d-grid">
+          <button class="btn btn-primary" type="submit" {% if not trip_options %}disabled{% endif %}>{{ launch_button_label }}</button>
+        </div>
+      </div>
+    </form>
+  </div>
+</div>
+{% endblock %}

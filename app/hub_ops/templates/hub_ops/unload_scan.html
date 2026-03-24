@@ -1,0 +1,361 @@
+{% extends "base.html" %}
+{% block title %}Unload Scan - {{ trip.tripCode }}{% endblock %}
+
+{% block extra_head %}
+<style>
+  .unload-shell {
+    max-width: 1400px;
+  }
+  .operator-panel {
+    border: 0;
+    box-shadow: 0 1rem 2rem rgba(15, 23, 42, .08);
+  }
+  .scan-stage {
+    background: linear-gradient(135deg, #0f172a 0%, #1d4ed8 55%, #38bdf8 100%);
+    color: #fff;
+  }
+  .scan-stage .form-control {
+    min-height: 4.25rem;
+    font-size: 1.6rem;
+    letter-spacing: .05em;
+  }
+  .result-panel {
+    min-height: 11rem;
+  }
+  .result-panel.result-success {
+    background: #ecfdf5;
+    border: 2px solid #10b981;
+  }
+  .result-panel.result-warning {
+    background: #fff7ed;
+    border: 2px solid #f59e0b;
+  }
+  .result-panel.result-failed {
+    background: #fef2f2;
+    border: 2px solid #ef4444;
+  }
+  .metric-tile {
+    border: 1px solid #dbe4f0;
+    border-radius: 1rem;
+    background: #fff;
+  }
+  .metric-tile strong {
+    font-size: 1.5rem;
+  }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="unload-shell container-fluid px-0">
+  <div class="page-header d-flex justify-content-between align-items-center flex-wrap gap-2">
+    <div>
+      <nav aria-label="breadcrumb" class="mb-1">
+        <ol class="breadcrumb mb-0 small">
+          <li class="breadcrumb-item"><a href="{{ url_for('hub_ops.inbound_board') }}">Inbound Board</a></li>
+          <li class="breadcrumb-item"><a href="{{ url_for('hub_ops.trip_detail', trip_id=trip._id) }}">{{ trip.tripCode }}</a></li>
+          <li class="breadcrumb-item active">Unload Scan</li>
+        </ol>
+      </nav>
+      <h1 class="h3 mb-0 font-monospace">Unload Scan / {{ trip.tripCode }}</h1>
+      <div class="small text-muted mt-1">Operator execution screen for inbound unload confirmation and fast barcode scanning.</div>
+    </div>
+    <div class="d-flex gap-2">
+      <a class="btn btn-outline-secondary" href="{{ url_for('hub_ops.trip_detail', trip_id=trip._id) }}">Trip Detail</a>
+      <a class="btn btn-outline-secondary" href="{{ url_for('dispatch.trip_detail', trip_id=trip._id) }}">Dispatch Detail</a>
+      <a class="btn btn-outline-danger" href="{{ url_for('hub_ops.exception_overflow_scan', tripId=trip._id) }}">Exception / Overflow</a>
+    </div>
+  </div>
+
+  <div class="row g-3 mb-3">
+    <div class="col-xl-7">
+      <div class="card operator-panel h-100">
+        <div class="card-header bg-white fw-semibold py-2">Trip Summary</div>
+        <div class="card-body">
+          <div class="row g-3 small">
+            <div class="col-md-4"><div class="text-muted">Trip Code</div><div class="font-monospace fw-semibold fs-5">{{ trip.tripCode }}</div></div>
+            <div class="col-md-4"><div class="text-muted">Origin</div><div class="font-monospace">{{ trip._originFacility.facilityCode if trip._originFacility else '—' }}</div></div>
+            <div class="col-md-4"><div class="text-muted">Destination</div><div class="font-monospace">{{ trip._destinationFacility.facilityCode if trip._destinationFacility else '—' }}</div></div>
+            <div class="col-md-4"><div class="text-muted">Trip Status</div><div><span class="badge text-bg-light fs-6">{{ trip.status }}</span></div></div>
+            <div class="col-md-4"><div class="text-muted">Gate</div><div class="font-monospace">{{ active_session._gate.gateCode if active_session and active_session._gate else gate_assignment._gate.gateCode if gate_assignment and gate_assignment._gate else '—' }}</div></div>
+            <div class="col-md-4"><div class="text-muted">Expected Load Units</div><div class="fw-semibold">{{ progress.expected_count if progress.expected_count is not none else '—' }}</div></div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="col-xl-5">
+      <div class="card operator-panel h-100">
+        <div class="card-header bg-white fw-semibold py-2">Unload Session Status</div>
+        <div class="card-body small">
+          {% if active_session %}
+          <div class="alert alert-primary mb-2">
+            <div class="fw-semibold">ACTIVE</div>
+            <div>Started {{ active_session.startedAt.strftime('%Y-%m-%d %H:%M') if active_session.startedAt else '—' }}</div>
+            <div>Started by {{ active_session.startedBy or '—' }}</div>
+          </div>
+          {% elif latest_session %}
+          <div class="alert alert-secondary mb-2">
+            <div class="fw-semibold">{{ latest_session.status }}</div>
+            <div>Started {{ latest_session.startedAt.strftime('%Y-%m-%d %H:%M') if latest_session.startedAt else '—' }}</div>
+            <div>Ended {{ latest_session.endedAt.strftime('%Y-%m-%d %H:%M') if latest_session.endedAt else '—' }}</div>
+          </div>
+          {% else %}
+          <div class="alert alert-secondary mb-2">
+            <div class="fw-semibold">NOT_STARTED</div>
+            <div>No unload session has started for this trip yet.</div>
+          </div>
+          {% endif %}
+          <div class="row g-2">
+            <div class="col-6"><div class="metric-tile p-3"><div class="text-muted">Accepted Scans</div><strong>{{ progress.scanned_unique_count }}</strong></div></div>
+            <div class="col-6"><div class="metric-tile p-3"><div class="text-muted">Remaining</div><strong>{{ progress.remaining_count if progress.remaining_count is not none else '—' }}</strong></div></div>
+          </div>
+          <div class="small text-muted mt-2">Expected {{ progress.expected_count if progress.expected_count is not none else '—' }}, scanned {{ progress.scanned_unique_count }} unique load units.</div>
+          <div class="small {% if progress.has_discrepancy %}text-danger{% else %}text-success{% endif %}">
+            {% if progress.has_discrepancy %}
+            Discrepancy detected (difference {{ operational_summary.unload_difference if operational_summary.unload_difference is not none else '—' }}).
+            {% else %}
+            Counts aligned for unload completion.
+            {% endif %}
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="card operator-panel scan-stage mb-3">
+    <div class="card-body p-4">
+      <form method="POST" action="{{ url_for('hub_ops.unload_scan', trip_id=trip._id) }}">
+        <input type="hidden" name="gateId" value="{{ form_data.gateId }}">
+        <div class="row g-3 align-items-end mb-3">
+          <div class="col-lg-4">
+            <label class="form-label text-white-50 small" for="operatorName">Operator Name</label>
+            <input class="form-control form-control-lg" id="operatorName" name="operatorName" value="{{ form_data.operatorName }}" maxlength="120">
+          </div>
+          <div class="col-lg-3">
+            <label class="form-label text-white-50 small" for="operatorCode">Operator Code</label>
+            <input class="form-control form-control-lg" id="operatorCode" name="operatorCode" value="{{ form_data.operatorCode }}" maxlength="80">
+          </div>
+          <div class="col-lg-3">
+            <label class="form-label text-white-50 small" for="deviceCode">Device Code</label>
+            <input class="form-control form-control-lg" id="deviceCode" name="deviceCode" value="{{ form_data.deviceCode }}" maxlength="80">
+          </div>
+          <div class="col-lg-2">
+            <div class="text-white-50 small mb-2">Gate</div>
+            <div class="bg-white text-dark rounded px-3 py-3 fw-semibold">{{ active_session._gate.gateCode if active_session and active_session._gate else gate_assignment._gate.gateCode if gate_assignment and gate_assignment._gate else '—' }}</div>
+          </div>
+        </div>
+
+        <div class="row g-3 align-items-end">
+          <div class="col-lg-8">
+            <label class="form-label text-white-50 small" for="scanCode">Primary Scan Field</label>
+            <input class="form-control text-uppercase font-monospace" id="scanCode" name="scanCode" value="{{ form_data.scanCode }}" placeholder="Scan load unit code or group barcode" autocomplete="off" autofocus>
+          </div>
+          <div class="col-lg-4 d-grid">
+            <button class="btn btn-warning btn-lg fw-semibold" type="submit" name="actionType" value="scan" {% if not active_session %}disabled{% endif %}>Submit Scan</button>
+          </div>
+        </div>
+
+        <div class="row g-3 mt-2 align-items-end">
+          <div class="col-lg-8">
+            <label class="form-label text-white-50 small" for="sessionNotes">Session Notes</label>
+            <input class="form-control form-control-lg" id="sessionNotes" name="sessionNotes" value="{{ form_data.sessionNotes }}" placeholder="Optional shift or discrepancy note">
+            <div class="form-check mt-2">
+              <input class="form-check-input" type="checkbox" id="confirmCompletion" name="confirmCompletion" {% if form_data.confirmCompletion %}checked{% endif %}>
+              <label class="form-check-label small" for="confirmCompletion">
+                Confirm completion when discrepancy exists (expected {{ progress.expected_count if progress.expected_count is not none else 'unknown' }}, scanned {{ progress.scanned_unique_count }}).
+              </label>
+            </div>
+          </div>
+          <div class="col-lg-4">
+            <div class="d-grid gap-2 d-md-flex justify-content-md-end">
+              <button class="btn btn-light btn-lg flex-fill" type="submit" name="actionType" value="start" {% if active_session %}disabled{% endif %}>Start Unload</button>
+              <button class="btn btn-outline-light btn-lg flex-fill" type="submit" name="actionType" value="complete" {% if not active_session %}disabled{% endif %}>Complete Unload</button>
+            </div>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div class="row g-3 mb-3">
+    <div class="col-lg-5">
+      {% set result_class = 'result-failed' %}
+      {% if feedback and feedback.level == 'SUCCESS' %}{% set result_class = 'result-success' %}{% elif feedback and feedback.level == 'WARNING' %}{% set result_class = 'result-warning' %}{% endif %}
+      <div class="card operator-panel result-panel {{ result_class }}">
+        <div class="card-header bg-transparent border-0 fw-semibold">Last Scan Feedback</div>
+        <div class="card-body">
+          {% if feedback %}
+          <div class="d-flex justify-content-between align-items-start gap-3">
+            <div>
+              <div class="small text-uppercase text-muted mb-2">{{ feedback.level }}</div>
+              <div class="fs-4 fw-semibold mb-2">{{ feedback.headline }}</div>
+              <div class="mb-2">{{ feedback.message }}</div>
+              {% if feedback.scannedCode %}<div class="small text-muted">Scanned Code: <span class="font-monospace fw-semibold">{{ feedback.scannedCode }}</span></div>{% endif %}
+              {% if feedback.loadUnit %}<div class="small text-muted">Matched Load Unit: <span class="font-monospace fw-semibold">{{ feedback.loadUnit.loadUnitCode }}</span></div>{% endif %}
+              {% if exception_case_id %}<div class="mt-3"><a class="btn btn-sm btn-outline-dark" href="{{ url_for('exceptions.case_detail', case_id=exception_case_id) }}">Open Exception Case</a></div>{% endif %}
+            </div>
+            <div>
+              {% if feedback.level == 'SUCCESS' %}
+              <span class="badge text-bg-success fs-6">SUCCESS</span>
+              {% elif feedback.level == 'WARNING' %}
+              <span class="badge text-bg-warning fs-6">WARNING</span>
+              {% else %}
+              <span class="badge text-bg-danger fs-6">FAILED</span>
+              {% endif %}
+            </div>
+          </div>
+          {% else %}
+          <div class="text-muted">No scan submitted yet in this page view. The feedback panel updates after start, scan, completion, or exception actions.</div>
+          {% endif %}
+        </div>
+      </div>
+    </div>
+    <div class="col-lg-7">
+      <div class="card operator-panel h-100">
+        <div class="card-header bg-white fw-semibold py-2">Progress Summary</div>
+        <div class="card-body">
+          <div class="row g-3 mb-3">
+            <div class="col-md-4"><div class="metric-tile p-3"><div class="text-muted small">Expected</div><strong>{{ progress.expected_count if progress.expected_count is not none else '—' }}</strong></div></div>
+            <div class="col-md-4"><div class="metric-tile p-3"><div class="text-muted small">Accepted</div><strong>{{ progress.scanned_unique_count }}</strong></div></div>
+            <div class="col-md-4"><div class="metric-tile p-3"><div class="text-muted small">Discrepancy</div><strong>{% if progress.has_discrepancy %}YES{% else %}NO{% endif %}</strong></div></div>
+          </div>
+          <div class="progress" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{ progress.progress_percent or 0 }}">
+            <div class="progress-bar {% if progress.has_discrepancy %}bg-warning text-dark{% else %}bg-success{% endif %}" style="width: {{ progress.progress_percent or 0 }}%">{{ progress.progress_percent or 0 }}%</div>
+          </div>
+          <div class="small text-muted mt-2">
+            {% if progress.expected_count is not none %}
+            {{ progress.scanned_unique_count }} accepted of {{ progress.expected_count }} expected load units.
+            {% else %}
+            Accepted load units are being counted, but expected volume is not yet known for this trip.
+            {% endif %}
+          </div>
+          {% if progress.expected_count is not none and progress.has_discrepancy %}
+          <div class="alert alert-warning mt-3 mb-0">
+            Expected {{ progress.expected_count }}, scanned {{ progress.scanned_unique_count }} unique units. Completion requires explicit confirmation.
+          </div>
+          {% endif %}
+          {% if reconciliation and reconciliation.discrepancyFlag %}
+          <div class="alert alert-warning mt-3 mb-0">Existing reconciliation discrepancy: {{ reconciliation.discrepancyType or 'OTHER' }}</div>
+          {% endif %}
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="row g-3">
+    <div class="col-xl-8">
+      <div class="card operator-panel mb-3">
+        <div class="card-header bg-white fw-semibold py-2">Recent Scan History</div>
+        <div class="table-responsive">
+          <table class="table align-middle mb-0">
+            <thead class="table-light">
+              <tr>
+                <th>Time</th>
+                <th>Event</th>
+                <th>Code</th>
+                <th>Load Unit</th>
+                <th>Result</th>
+                <th>Note</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for event in recent_events %}
+              <tr class="{% if event.resultStatus == 'FAILED' %}table-danger{% elif event.resultStatus == 'WARNING' %}table-warning{% endif %}">
+                <td class="small">{{ event.eventAt.strftime('%Y-%m-%d %H:%M:%S') if event.eventAt else '—' }}</td>
+                <td><span class="badge text-bg-light">{{ event.eventType }}</span></td>
+                <td class="font-monospace">{{ event.scannedCode or '—' }}</td>
+                <td class="font-monospace">{{ event._loadUnit.loadUnitCode if event._loadUnit else '—' }}</td>
+                <td>
+                  {% if event.resultStatus == 'SUCCESS' %}<span class="badge text-bg-success">SUCCESS</span>{% elif event.resultStatus == 'WARNING' %}<span class="badge text-bg-warning">WARNING</span>{% else %}<span class="badge text-bg-danger">FAILED</span>{% endif %}
+                </td>
+                <td class="small">{{ event.notes or '—' }}</td>
+              </tr>
+              {% else %}
+              <tr><td colspan="6" class="text-center text-muted py-4">No unload handling events recorded yet.</td></tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="card operator-panel">
+        <div class="card-header bg-white fw-semibold py-2">Expected Related Load Units</div>
+        <div class="table-responsive">
+          <table class="table table-sm align-middle mb-0">
+            <thead class="table-light">
+              <tr>
+                <th>Load Unit</th>
+                <th>Group Barcode</th>
+                <th>Status</th>
+                <th>Handling Mode</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for unit in expected_load_units[:12] %}
+              <tr>
+                <td class="font-monospace fw-semibold">{{ unit.loadUnitCode }}</td>
+                <td class="font-monospace">{{ unit.groupBarcode or '—' }}</td>
+                <td>{{ unit.currentStatus }}</td>
+                <td>{{ unit.handlingMode }}</td>
+              </tr>
+              {% else %}
+              <tr><td colspan="4" class="text-center text-muted py-4">No trip-linked load units found yet.</td></tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <div class="col-xl-4">
+      <div class="card operator-panel h-100">
+        <div class="card-header bg-white fw-semibold py-2">Quick Discrepancy / Exception</div>
+        <div class="card-body">
+          <form method="POST" action="{{ url_for('hub_ops.unload_scan', trip_id=trip._id) }}">
+            <input type="hidden" name="actionType" value="flag_exception">
+            <input type="hidden" name="operatorName" value="{{ form_data.operatorName }}">
+            <input type="hidden" name="operatorCode" value="{{ form_data.operatorCode }}">
+            <input type="hidden" name="deviceCode" value="{{ form_data.deviceCode }}">
+            <input type="hidden" name="scannedCode" value="{{ exception_form.scannedCode }}">
+            <input type="hidden" name="loadUnitId" value="{{ exception_form.loadUnitId }}">
+            <div class="mb-3">
+              <label class="form-label" for="summary">Summary</label>
+              <input class="form-control" id="summary" name="summary" value="{{ exception_form.summary }}" required maxlength="240" placeholder="What problem needs follow-up?">
+            </div>
+            <div class="mb-3">
+              <label class="form-label" for="rootCauseCode">Discrepancy Type</label>
+              <select class="form-select" id="rootCauseCode" name="rootCauseCode">
+                {% for value in discrepancy_types %}
+                <option value="{{ value }}" {% if exception_form.rootCauseCode == value %}selected{% endif %}>{{ value }}</option>
+                {% endfor %}
+              </select>
+            </div>
+            <div class="mb-3">
+              <label class="form-label" for="details">Details</label>
+              <textarea class="form-control" id="details" name="details" rows="5" placeholder="Describe the issue for exceptions follow-up">{{ exception_form.details }}</textarea>
+            </div>
+            <div class="small text-muted mb-3">
+              {% if exception_form.scannedCode %}Last scanned code: <span class="font-monospace">{{ exception_form.scannedCode }}</span><br>{% endif %}
+              {% if exception_form.loadUnitId %}Linked load unit id: <span class="font-monospace">{{ exception_form.loadUnitId }}</span>{% endif %}
+            </div>
+            <div class="d-grid">
+              <button class="btn btn-outline-danger btn-lg" type="submit">Open Exception / Flag Problem</button>
+            </div>
+          </form>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+  window.addEventListener('load', function () {
+    var input = document.getElementById('scanCode');
+    if (input) {
+      input.focus();
+      input.select();
+    }
+  });
+</script>
+{% endblock %}

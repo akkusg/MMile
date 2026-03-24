@@ -1,0 +1,146 @@
+{% extends "base.html" %}
+{% block title %}Handling Events{% endblock %}
+{% block content %}
+<div class="page-header d-flex justify-content-between align-items-center">
+  <div>
+    <h1 class="h4 mb-0"><i class="bi bi-journal-medical me-2 text-primary"></i>Handling Events</h1>
+    <div class="small text-muted mt-1">Operational execution history for hub and transfer handling actions.</div>
+  </div>
+  <div class="d-flex gap-2">
+    <a class="btn btn-outline-danger" href="{{ url_for('hub_ops.exception_overflow_scan') }}">Exception / Overflow Scan</a>
+    <a class="btn btn-primary" href="{{ url_for('hub_ops.handling_event_new') }}">New Handling Event</a>
+  </div>
+</div>
+
+<div class="row g-3 mb-3">
+  <div class="col-md-3"><div class="card border-0 shadow-sm h-100"><div class="card-body"><div class="small text-muted">Total Events</div><div class="fs-4 fw-bold">{{ summary.total }}</div></div></div></div>
+  <div class="col-md-3"><div class="card border-0 shadow-sm h-100"><div class="card-body"><div class="small text-muted">Today's Events</div><div class="fs-4 fw-bold text-primary">{{ summary.today }}</div></div></div></div>
+  <div class="col-md-3"><div class="card border-0 shadow-sm h-100"><div class="card-body"><div class="small text-muted">Warnings</div><div class="fs-4 fw-bold text-warning">{{ summary.warnings }}</div></div></div></div>
+  <div class="col-md-3"><div class="card border-0 shadow-sm h-100"><div class="card-body"><div class="small text-muted">Failed</div><div class="fs-4 fw-bold text-danger">{{ summary.failed }}</div></div></div></div>
+</div>
+
+<div class="card border-0 shadow-sm mb-4">
+  <div class="card-header bg-white fw-semibold py-2"><i class="bi bi-funnel me-2 text-primary"></i>Filters & Sorting</div>
+  <div class="card-body">
+    <form method="GET" action="{{ url_for('hub_ops.handling_event_list') }}">
+      <div class="row g-3 align-items-end">
+        <div class="col-md-2">
+          <label class="form-label small" for="eventType">Event Type</label>
+          <select class="form-select form-select-sm" id="eventType" name="eventType">
+            <option value="">All</option>
+            {% for value in event_types %}
+            <option value="{{ value }}" {% if filters.eventType == value %}selected{% endif %}>{{ value }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="col-md-2">
+          <label class="form-label small" for="resultStatus">Result</label>
+          <select class="form-select form-select-sm" id="resultStatus" name="resultStatus">
+            <option value="">All</option>
+            {% for value in result_statuses %}
+            <option value="{{ value }}" {% if filters.resultStatus == value %}selected{% endif %}>{{ value }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="col-md-2">
+          <label class="form-label small" for="facilityId">Facility</label>
+          <select class="form-select form-select-sm" id="facilityId" name="facilityId">
+            <option value="">All</option>
+            {% for facility in facilities %}
+            <option value="{{ facility._id }}" {% if filters.facilityId == facility._id | string %}selected{% endif %}>{{ facility.facilityCode }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="col-md-2">
+          <label class="form-label small" for="tripId">Trip</label>
+          <select class="form-select form-select-sm" id="tripId" name="tripId">
+            <option value="">All</option>
+            {% for trip in trips %}
+            <option value="{{ trip._id }}" {% if filters.tripId == trip._id | string %}selected{% endif %}>{{ trip.tripCode }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="col-md-2">
+          <label class="form-label small" for="loadUnitId">Load Unit</label>
+          <select class="form-select form-select-sm" id="loadUnitId" name="loadUnitId">
+            <option value="">All</option>
+            {% for unit in load_units %}
+            <option value="{{ unit._id }}" {% if filters.loadUnitId == unit._id | string %}selected{% endif %}>{{ unit.loadUnitCode }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="col-md-2">
+          <label class="form-label small" for="dateFrom">Date From</label>
+          <input class="form-control form-control-sm" type="date" id="dateFrom" name="dateFrom" value="{{ filters.dateFrom }}">
+        </div>
+        <div class="col-md-2">
+          <label class="form-label small" for="dateTo">Date To</label>
+          <input class="form-control form-control-sm" type="date" id="dateTo" name="dateTo" value="{{ filters.dateTo }}">
+        </div>
+        <div class="col-md-2">
+          <label class="form-label small" for="sortBy">Sort By</label>
+          <select class="form-select form-select-sm" id="sortBy" name="sortBy">
+            <option value="eventAt" {% if sort_by == 'eventAt' %}selected{% endif %}>eventAt</option>
+            <option value="createdAt" {% if sort_by == 'createdAt' %}selected{% endif %}>createdAt</option>
+            <option value="eventType" {% if sort_by == 'eventType' %}selected{% endif %}>eventType</option>
+          </select>
+        </div>
+        <div class="col-md-1">
+          <label class="form-label small" for="sortDir">Dir</label>
+          <select class="form-select form-select-sm" id="sortDir" name="sortDir">
+            <option value="desc" {% if sort_dir == 'desc' %}selected{% endif %}>Desc</option>
+            <option value="asc" {% if sort_dir == 'asc' %}selected{% endif %}>Asc</option>
+          </select>
+        </div>
+      </div>
+      <div class="mt-3 d-flex gap-2">
+        <button class="btn btn-sm btn-primary" type="submit">Apply</button>
+        <a class="btn btn-sm btn-outline-secondary" href="{{ url_for('hub_ops.handling_event_list') }}">Reset</a>
+      </div>
+    </form>
+  </div>
+</div>
+
+<div class="card border-0 shadow-sm">
+  <div class="table-responsive">
+    <table class="table table-sm align-middle mb-0">
+      <thead class="table-light">
+        <tr>
+          <th>Event Code</th>
+          <th>Event Type</th>
+          <th>Event Time</th>
+          <th>Facility</th>
+          <th>Trip</th>
+          <th>Load Unit</th>
+          <th>Gate</th>
+          <th>Result</th>
+          <th>Operator</th>
+          <th>Scanned Code</th>
+          <th class="text-end">Detail</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for event in events %}
+        <tr class="{% if event.resultStatus == 'FAILED' %}table-danger{% elif event.resultStatus == 'WARNING' %}table-warning{% endif %}">
+          <td class="font-monospace fw-semibold">{{ event.eventCode }}</td>
+          <td><span class="badge bg-light text-dark">{{ event.eventType }}</span></td>
+          <td>{{ event.eventAt.strftime('%Y-%m-%d %H:%M') if event.eventAt else '—' }}</td>
+          <td>{{ event._facility.facilityCode if event._facility else '—' }}</td>
+          <td>{% if event._trip %}<a class="font-monospace text-decoration-none" href="{{ url_for('dispatch.trip_detail', trip_id=event._trip._id) }}">{{ event._trip.tripCode }}</a>{% else %}—{% endif %}</td>
+          <td>{% if event._loadUnit %}<a class="font-monospace text-decoration-none" href="{{ url_for('dispatch.load_unit_detail', load_unit_id=event._loadUnit._id) }}">{{ event._loadUnit.loadUnitCode }}</a>{% else %}—{% endif %}</td>
+          <td>{{ event._gate.gateCode if event._gate else '—' }}</td>
+          <td>
+            {% if event.resultStatus == 'SUCCESS' %}<span class="badge bg-success">SUCCESS</span>{% elif event.resultStatus == 'WARNING' %}<span class="badge bg-warning text-dark">WARNING</span>{% else %}<span class="badge bg-danger">FAILED</span>{% endif %}
+          </td>
+          <td>{{ event.operatorName or event.operatorCode or '—' }}</td>
+          <td class="font-monospace">{{ event.scannedCode or '—' }}</td>
+          <td class="text-end"><a class="btn btn-sm btn-outline-secondary" href="{{ url_for('hub_ops.handling_event_detail', event_id=event._id) }}">View</a></td>
+        </tr>
+        {% else %}
+        <tr><td colspan="11" class="text-center text-muted py-4">No handling events found.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

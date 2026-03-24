@@ -17,6 +17,7 @@ def create_app(config_name=None):
     init_extensions(app)
 
     _register_blueprints(app)
+    _register_cli_commands(app)
 
     return app
 
@@ -41,3 +42,9 @@ def _register_blueprints(app):
     app.register_blueprint(hub_ops_bp,     url_prefix="/hub-ops")
     app.register_blueprint(exceptions_bp,  url_prefix="/exceptions")
     app.register_blueprint(analytics_bp,   url_prefix="/analytics")
+
+
+def _register_cli_commands(app):
+    from app.demo_seed import register_demo_seed_command
+
+    register_demo_seed_command(app)

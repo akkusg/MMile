@@ -2,177 +2,323 @@
 
 {% block title %}Dashboard — Middle Mile{% endblock %}
 
-{% block content %}
+{% block extra_head %}
+<style>
+  .dash-shell {
+    max-width: 1450px;
+  }
+  .dash-hero {
+    border: 0;
+    border-radius: 1.1rem;
+    background: linear-gradient(125deg, #0f2a43 0%, #115e7a 48%, #4f772d 100%);
+    color: #fff;
+    box-shadow: 0 1.2rem 2.5rem rgba(15, 42, 67, .25);
+    overflow: hidden;
+    position: relative;
+  }
+  .dash-hero::after {
+    content: "";
+    position: absolute;
+    right: -60px;
+    top: -80px;
+    width: 320px;
+    height: 320px;
+    border-radius: 999px;
+    background: radial-gradient(circle, rgba(255,255,255,.28) 0%, rgba(255,255,255,0) 70%);
+  }
+  .dash-hero .hero-kicker {
+    letter-spacing: .08em;
+    text-transform: uppercase;
+    font-size: .74rem;
+    color: rgba(255,255,255,.75);
+    font-weight: 600;
+  }
+  .dash-stat {
+    border: 1px solid #d7e2ef;
+    border-radius: 1rem;
+    background: #fff;
+    box-shadow: 0 .55rem 1.2rem rgba(23, 37, 84, .06);
+  }
+  .dash-stat .value {
+    font-size: 2rem;
+    line-height: 1;
+    font-weight: 700;
+  }
+  .quick-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: .55rem;
+  }
+  .quick-link {
+    border: 1px solid #d8e1ec;
+    border-radius: .8rem;
+    padding: .7rem .8rem;
+    text-decoration: none;
+    color: #0f2942;
+    background: #f9fcff;
+    transition: all .16s ease;
+  }
+  .quick-link:hover {
+    transform: translateY(-1px);
+    background: #eef6ff;
+    border-color: #9bc2ea;
+    color: #0a3f7a;
+  }
+  .module-card {
+    border: 0;
+    border-radius: .95rem;
+    box-shadow: 0 .7rem 1.5rem rgba(15, 23, 42, .08);
+    overflow: hidden;
+    height: 100%;
+  }
+  .module-card .card-top {
+    height: 6px;
+  }
+  .coming-card {
+    border: 1px dashed #cad5e3;
+    border-radius: .8rem;
+    background: #fbfcfe;
+  }
+  @media (max-width: 575.98px) {
+    .quick-grid {
+      grid-template-columns: 1fr;
+    }
+    .dash-stat .value {
+      font-size: 1.65rem;
+    }
+  }
+</style>
+{% endblock %}
 
-<div class="page-header d-flex justify-content-between align-items-center">
-  <h1 class="h4 mb-0">
-    <i class="bi bi-speedometer2 me-2 text-primary"></i>Operations Dashboard
-  </h1>
+{% block content %}
+<div class="dash-shell container-fluid px-0">
+<div class="page-header d-flex justify-content-between align-items-center flex-wrap gap-2">
+  <h1 class="h4 mb-0"><i class="bi bi-speedometer2 me-2 text-primary"></i>Operations Dashboard</h1>
+  <div class="small text-muted">Middle-mile control surface</div>
 </div>
 
-{# ── Network overview stats ── #}
-<div class="row g-3 mb-4">
-
-  <div class="col-sm-6 col-xl-3">
-    <div class="card border-0 shadow-sm h-100 card-hover">
-      <div class="card-body d-flex align-items-center gap-3">
-        <div class="rounded bg-primary bg-opacity-10 p-3 flex-shrink-0">
-          <i class="bi bi-geo-alt fs-3 text-primary"></i>
+<div class="card dash-hero mb-4">
+  <div class="card-body p-4 p-lg-5 position-relative">
+    <div class="hero-kicker mb-2">Control Tower</div>
+    <div class="row g-4 align-items-center">
+      <div class="col-lg-8">
+        <h2 class="h3 mb-2">Keep nightly network flow stable and visible.</h2>
+        <p class="mb-0 text-white-50">
+          Jump directly into planning, dispatch boards, hub scan execution, and exception resolution.
+          This dashboard is designed for rapid operator navigation during critical windows.
+        </p>
+      </div>
+      <div class="col-lg-4">
+        <div class="quick-grid">
+          <a class="quick-link" href="{{ url_for('main.network_map') }}"><i class="bi bi-diagram-3 me-1"></i> Network Map</a>
+          <a class="quick-link" href="{{ url_for('dispatch.trip_board') }}"><i class="bi bi-kanban me-1"></i> Dispatch Board</a>
+          <a class="quick-link" href="{{ url_for('hub_ops.unload_scan_launcher') }}"><i class="bi bi-upc-scan me-1"></i> Inbound Scan</a>
+          <a class="quick-link" href="{{ url_for('hub_ops.load_scan_launcher') }}"><i class="bi bi-upc-scan me-1"></i> Outbound Scan</a>
+          <a class="quick-link" href="{{ url_for('hub_ops.exception_overflow_scan') }}"><i class="bi bi-exclamation-octagon me-1"></i> Exception / Overflow</a>
         </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="row g-3 mb-4">
+  <div class="col-sm-6 col-xl-3">
+    <div class="dash-stat p-3 h-100">
+      <div class="d-flex justify-content-between align-items-start">
         <div>
           <div class="text-muted small">Active Facilities</div>
-          <div class="fw-bold fs-4">{{ facility_count }}</div>
+          <div class="value mt-1">{{ facility_count }}</div>
+          <div class="small text-muted mt-1">Hubs, depots, gateways</div>
         </div>
+        <i class="bi bi-geo-alt fs-3 text-primary"></i>
       </div>
-      <a href="{{ url_for('network.facility_list') }}" class="stretched-link"></a>
     </div>
   </div>
-
   <div class="col-sm-6 col-xl-3">
-    <div class="card border-0 shadow-sm h-100 card-hover">
-      <div class="card-body d-flex align-items-center gap-3">
-        <div class="rounded bg-success bg-opacity-10 p-3 flex-shrink-0">
-          <i class="bi bi-arrow-left-right fs-3 text-success"></i>
-        </div>
+    <div class="dash-stat p-3 h-100">
+      <div class="d-flex justify-content-between align-items-start">
         <div>
           <div class="text-muted small">Active Lanes</div>
-          <div class="fw-bold fs-4">{{ lane_count }}</div>
+          <div class="value mt-1">{{ lane_count }}</div>
+          <div class="small text-muted mt-1">Scheduled corridor capacity</div>
         </div>
+        <i class="bi bi-arrow-left-right fs-3 text-success"></i>
       </div>
-      <a href="{{ url_for('network.lane_list') }}" class="stretched-link"></a>
     </div>
   </div>
-
+  <div class="col-sm-6 col-xl-3">
+    <div class="dash-stat p-3 h-100">
+      <div class="d-flex justify-content-between align-items-start">
+        <div>
+          <div class="text-muted small">Network Health</div>
+          <div class="value mt-1">Stable</div>
+          <div class="small text-muted mt-1">No critical alerts configured yet</div>
+        </div>
+        <i class="bi bi-heart-pulse fs-3 text-danger"></i>
+      </div>
+    </div>
+  </div>
+  <div class="col-sm-6 col-xl-3">
+    <div class="dash-stat p-3 h-100">
+      <div class="d-flex justify-content-between align-items-start">
+        <div>
+          <div class="text-muted small">Priority Focus</div>
+          <div class="value mt-1">Hub Ops</div>
+          <div class="small text-muted mt-1">Scan-first execution workflows</div>
+        </div>
+        <i class="bi bi-building fs-3 text-warning"></i>
+      </div>
+    </div>
+  </div>
 </div>
 
-{# ── Network module cards ── #}
-<h6 class="section-label mb-3">Network</h6>
+<h6 class="section-label mb-3">Core Modules</h6>
 <div class="row g-3 mb-5">
-
   <div class="col-md-4 col-lg-3">
-    <div class="card border-0 shadow-sm h-100 card-hover">
+    <div class="module-card card-hover">
+      <div class="card-top bg-dark"></div>
       <div class="card-body">
         <div class="d-flex justify-content-between align-items-start mb-2">
-          <i class="bi bi-geo-alt fs-3 text-primary"></i>
-          <span class="badge bg-primary-subtle text-primary border border-primary-subtle">
-            {{ facility_count }} active
-          </span>
+          <i class="bi bi-diagram-3 fs-3 text-dark"></i><span class="badge bg-dark-subtle text-dark border border-dark-subtle">Operational</span>
+        </div>
+        <h6 class="fw-semibold mb-1">Network Map</h6>
+        <p class="text-muted small mb-3">Map view of facilities and lanes with live facility-level operations and issues.</p>
+        <div class="d-flex gap-2">
+          <a href="{{ url_for('main.network_map') }}" class="btn btn-sm btn-outline-primary">Open map</a>
+          <a href="{{ url_for('network.lane_list') }}" class="btn btn-sm btn-outline-secondary">Lanes</a>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="col-md-4 col-lg-3">
+    <div class="module-card card-hover">
+      <div class="card-top bg-primary"></div>
+      <div class="card-body">
+        <div class="d-flex justify-content-between align-items-start mb-2">
+          <i class="bi bi-geo-alt fs-3 text-primary"></i><span class="badge bg-primary-subtle text-primary border border-primary-subtle">{{ facility_count }} active</span>
         </div>
         <h6 class="fw-semibold mb-1">Facilities</h6>
-        <p class="text-muted small mb-3">Hubs, depots, gateways, and overflow yards.</p>
+        <p class="text-muted small mb-3">Master data for hubs, depots, gateways, and overflow yards.</p>
         <div class="d-flex gap-2">
-          <a href="{{ url_for('network.facility_list') }}" class="btn btn-sm btn-outline-primary">
-            View all
-          </a>
-          <a href="{{ url_for('network.facility_new') }}" class="btn btn-sm btn-outline-secondary">
-            <i class="bi bi-plus-lg me-1"></i>New
-          </a>
+          <a href="{{ url_for('network.facility_list') }}" class="btn btn-sm btn-outline-primary">View all</a>
+          <a href="{{ url_for('network.facility_new') }}" class="btn btn-sm btn-outline-secondary"><i class="bi bi-plus-lg me-1"></i>New</a>
         </div>
       </div>
     </div>
   </div>
-
   <div class="col-md-4 col-lg-3">
-    <div class="card border-0 shadow-sm h-100 card-hover">
+    <div class="module-card card-hover">
+      <div class="card-top bg-success"></div>
       <div class="card-body">
         <div class="d-flex justify-content-between align-items-start mb-2">
-          <i class="bi bi-arrow-left-right fs-3 text-success"></i>
-          <span class="badge bg-success-subtle text-success border border-success-subtle">
-            {{ lane_count }} active
-          </span>
+          <i class="bi bi-arrow-left-right fs-3 text-success"></i><span class="badge bg-success-subtle text-success border border-success-subtle">{{ lane_count }} active</span>
         </div>
         <h6 class="fw-semibold mb-1">Lanes</h6>
-        <p class="text-muted small mb-3">Transport routes between facilities.</p>
+        <p class="text-muted small mb-3">Transfer corridors between facilities with operational parameters.</p>
         <div class="d-flex gap-2">
-          <a href="{{ url_for('network.lane_list') }}" class="btn btn-sm btn-outline-primary">
-            View all
-          </a>
-          <a href="{{ url_for('network.lane_new') }}" class="btn btn-sm btn-outline-secondary">
-            <i class="bi bi-plus-lg me-1"></i>New
-          </a>
+          <a href="{{ url_for('network.lane_list') }}" class="btn btn-sm btn-outline-primary">View all</a>
+          <a href="{{ url_for('network.lane_new') }}" class="btn btn-sm btn-outline-secondary"><i class="bi bi-plus-lg me-1"></i>New</a>
         </div>
       </div>
     </div>
   </div>
-
+  <div class="col-md-4 col-lg-3">
+    <div class="module-card card-hover">
+      <div class="card-top bg-info"></div>
+      <div class="card-body">
+        <div class="d-flex justify-content-between align-items-start mb-2">
+          <i class="bi bi-kanban fs-3 text-info"></i><span class="badge bg-info-subtle text-info border border-info-subtle">Execution</span>
+        </div>
+        <h6 class="fw-semibold mb-1">Dispatch Board</h6>
+        <p class="text-muted small mb-3">See and manage trip execution flow from assigned to in-transit.</p>
+        <div class="d-flex gap-2">
+          <a href="{{ url_for('dispatch.trip_board') }}" class="btn btn-sm btn-outline-primary">Open board</a>
+          <a href="{{ url_for('dispatch.trip_list') }}" class="btn btn-sm btn-outline-secondary">Trips</a>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="col-md-4 col-lg-3">
+    <div class="module-card card-hover">
+      <div class="card-top bg-warning"></div>
+      <div class="card-body">
+        <div class="d-flex justify-content-between align-items-start mb-2">
+          <i class="bi bi-building fs-3 text-warning"></i><span class="badge bg-warning-subtle text-warning border border-warning-subtle">Operator</span>
+        </div>
+        <h6 class="fw-semibold mb-1">Hub Ops</h6>
+        <p class="text-muted small mb-3">Inbound/outbound scans, handling events, and overflow exception control.</p>
+        <div class="d-flex gap-2">
+          <a href="{{ url_for('hub_ops.index') }}" class="btn btn-sm btn-outline-primary">Open Hub Ops</a>
+          <a href="{{ url_for('hub_ops.handling_event_list') }}" class="btn btn-sm btn-outline-secondary">Events</a>
+        </div>
+      </div>
+    </div>
+  </div>
 </div>
 
-{# ── Coming soon ── #}
-<h6 class="section-label mb-3">Coming Soon</h6>
+<h6 class="section-label mb-3">Roadmap Signals</h6>
 <div class="row g-3">
-
   <div class="col-md-4 col-lg-3">
-    <div class="card border-0 bg-body-secondary h-100">
+    <div class="coming-card h-100">
       <div class="card-body py-3">
         <div class="d-flex align-items-center gap-2 mb-1">
-          <i class="bi bi-calendar3 text-muted"></i>
-          <span class="text-muted fw-semibold small">Planning</span>
+          <i class="bi bi-calendar3 text-primary"></i><span class="text-muted fw-semibold small">Planning</span>
         </div>
         <p class="text-muted small mb-0">Nightly linehaul and feeder planning cycles.</p>
       </div>
     </div>
   </div>
-
   <div class="col-md-4 col-lg-3">
-    <div class="card border-0 bg-body-secondary h-100">
+    <div class="coming-card h-100">
       <div class="card-body py-3">
         <div class="d-flex align-items-center gap-2 mb-1">
-          <i class="bi bi-send text-muted"></i>
-          <span class="text-muted fw-semibold small">Dispatch</span>
+          <i class="bi bi-send text-info"></i><span class="text-muted fw-semibold small">Dispatch</span>
         </div>
         <p class="text-muted small mb-0">Trip release, driver assignment, and departure confirmation.</p>
       </div>
     </div>
   </div>
-
   <div class="col-md-4 col-lg-3">
-    <div class="card border-0 bg-body-secondary h-100">
+    <div class="coming-card h-100">
       <div class="card-body py-3">
         <div class="d-flex align-items-center gap-2 mb-1">
-          <i class="bi bi-eye text-muted"></i>
-          <span class="text-muted fw-semibold small">Monitoring</span>
+          <i class="bi bi-eye text-success"></i><span class="text-muted fw-semibold small">Monitoring</span>
         </div>
         <p class="text-muted small mb-0">In-transit tracking, ETA refresh, and risk detection.</p>
       </div>
     </div>
   </div>
-
   <div class="col-md-4 col-lg-3">
-    <div class="card border-0 bg-body-secondary h-100">
+    <div class="coming-card h-100">
       <div class="card-body py-3">
         <div class="d-flex align-items-center gap-2 mb-1">
-          <i class="bi bi-building text-muted"></i>
-          <span class="text-muted fw-semibold small">Hub Operations</span>
+          <i class="bi bi-building text-warning"></i><span class="text-muted fw-semibold small">Hub Operations</span>
         </div>
         <p class="text-muted small mb-0">Arrival, dock assignment, unloading, and closure.</p>
       </div>
     </div>
   </div>
-
   <div class="col-md-4 col-lg-3">
-    <div class="card border-0 bg-body-secondary h-100">
+    <div class="coming-card h-100">
       <div class="card-body py-3">
         <div class="d-flex align-items-center gap-2 mb-1">
-          <i class="bi bi-exclamation-triangle text-muted"></i>
-          <span class="text-muted fw-semibold small">Exceptions</span>
+          <i class="bi bi-exclamation-triangle text-danger"></i><span class="text-muted fw-semibold small">Exceptions</span>
         </div>
         <p class="text-muted small mb-0">Exception tracking and recovery management.</p>
       </div>
     </div>
   </div>
-
   <div class="col-md-4 col-lg-3">
-    <div class="card border-0 bg-body-secondary h-100">
+    <div class="coming-card h-100">
       <div class="card-body py-3">
         <div class="d-flex align-items-center gap-2 mb-1">
-          <i class="bi bi-bar-chart-line text-muted"></i>
-          <span class="text-muted fw-semibold small">Analytics</span>
+          <i class="bi bi-bar-chart-line text-secondary"></i><span class="text-muted fw-semibold small">Analytics</span>
         </div>
         <p class="text-muted small mb-0">Lane performance metrics and operational trends.</p>
       </div>
     </div>
   </div>
-
 </div>
-
+<div class="mb-4"></div>
+</div>
 {% endblock %}

@@ -235,9 +235,11 @@ def load_unit_detail(load_unit_id):
     if load_unit is None:
         flash("Load Unit not found.", "warning")
         return redirect(url_for("dispatch.load_unit_list"))
+    related_handling_events = hub_ops_svc.list_handling_events_for_load_unit(load_unit_id, limit=20)
     return render_template(
         "dispatch/load_units/detail.html",
         load_unit=load_unit,
+        related_handling_events=related_handling_events,
         membership_item_types=[value.value for value in LoadUnitItemType],
         child_candidate_units=[
             unit for unit in dispatch_svc.list_load_units(sort_by="loadUnitCode", sort_dir="asc")
@@ -388,6 +390,14 @@ def trip_detail(trip_id):
     execution_check_form_data = hub_ops_svc.get_execution_check_form_data(trip, execution_check)
     execution_check_editable = hub_ops_svc.can_edit_trip_execution_check(trip.get("status"))
     related_load_units = dispatch_svc.list_load_units_for_trip(trip_id)
+    related_handling_events = hub_ops_svc.list_handling_events_for_trip(trip_id, limit=20)
+    operational_summary = hub_ops_svc.get_trip_operational_summary(
+        trip_id,
+        trip=trip,
+        related_load_units=related_load_units,
+        reconciliation=reconciliation,
+        execution_check=execution_check,
+    )
 
     return render_template(
         "dispatch/trips/detail.html",
@@ -401,7 +411,9 @@ def trip_detail(trip_id):
         execution_check=execution_check,
         execution_check_form_data=execution_check_form_data,
         execution_check_editable=execution_check_editable,
+        operational_summary=operational_summary,
         related_load_units=related_load_units,
+        related_handling_events=related_handling_events,
         manifest_status_values=["NOT_STARTED", "IN_PROGRESS", "CLOSED"],
         load_status_values=["NOT_STARTED", "PARTIAL", "COMPLETE", "DISCREPANCY"],
         execution_check_item_defs=hub_ops_svc.EXECUTION_CHECK_ITEM_DEFS,

@@ -1,0 +1,262 @@
+{% extends "base.html" %}
+{% block title %}Exception / Overflow Scan{% endblock %}
+
+{% block extra_head %}
+<style>
+  .diversion-shell {
+    max-width: 1420px;
+  }
+  .operator-panel {
+    border: 0;
+    box-shadow: 0 1rem 2rem rgba(15, 23, 42, .08);
+  }
+  .scan-stage {
+    background: linear-gradient(135deg, #1f2937 0%, #991b1b 50%, #ea580c 100%);
+    color: #fff;
+  }
+  .scan-stage .form-control,
+  .scan-stage .form-select {
+    min-height: 3.4rem;
+  }
+  .scan-stage #scanCode {
+    min-height: 4.25rem;
+    font-size: 1.55rem;
+    letter-spacing: .05em;
+  }
+  .result-panel {
+    min-height: 10rem;
+  }
+  .result-success {
+    background: #ecfdf5;
+    border: 2px solid #10b981;
+  }
+  .result-warning {
+    background: #fff7ed;
+    border: 2px solid #f59e0b;
+  }
+  .result-failed {
+    background: #fef2f2;
+    border: 2px solid #ef4444;
+  }
+  .metric-tile {
+    border: 1px solid #e5e7eb;
+    border-radius: 1rem;
+    background: #fff;
+  }
+  .metric-tile strong {
+    font-size: 1.4rem;
+  }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="diversion-shell container-fluid px-0">
+  <div class="page-header d-flex justify-content-between align-items-center flex-wrap gap-2">
+    <div>
+      <nav aria-label="breadcrumb" class="mb-1">
+        <ol class="breadcrumb mb-0 small">
+          <li class="breadcrumb-item"><a href="{{ url_for('hub_ops.index') }}">Hub Ops</a></li>
+          {% if trip %}
+          <li class="breadcrumb-item"><a href="{{ url_for('dispatch.trip_detail', trip_id=trip._id) }}">{{ trip.tripCode }}</a></li>
+          {% endif %}
+          <li class="breadcrumb-item active">Exception / Overflow Scan</li>
+        </ol>
+      </nav>
+      <h1 class="h3 mb-0 font-monospace">Exception / Overflow Scan</h1>
+      <div class="small text-muted mt-1">Scan-first diversion screen for items that cannot continue normal unload/load/sort flow.</div>
+    </div>
+    <div class="d-flex gap-2">
+      <a class="btn btn-outline-secondary" href="{{ url_for('hub_ops.handling_event_list') }}">Handling Events</a>
+      <a class="btn btn-outline-secondary" href="{{ url_for('hub_ops.overflow_bin_list') }}">Manage Overflow Bins</a>
+      {% if trip %}
+      <a class="btn btn-outline-secondary" href="{{ url_for('dispatch.trip_detail', trip_id=trip._id) }}">Trip Detail</a>
+      {% else %}
+      <a class="btn btn-outline-secondary" href="{{ url_for('hub_ops.outbound_board') }}">Outbound Board</a>
+      {% endif %}
+    </div>
+  </div>
+
+  <div class="row g-3 mb-3">
+    <div class="col-md-3"><div class="metric-tile p-3"><div class="small text-muted">Exception Sends Today</div><strong>{{ summary.today_exception or 0 }}</strong></div></div>
+    <div class="col-md-3"><div class="metric-tile p-3"><div class="small text-muted">Overflow Sends Today</div><strong>{{ summary.today_overflow or 0 }}</strong></div></div>
+    <div class="col-md-3"><div class="metric-tile p-3"><div class="small text-muted">Damaged Markers Today</div><strong>{{ summary.today_damaged or 0 }}</strong></div></div>
+    <div class="col-md-3"><div class="metric-tile p-3"><div class="small text-muted">Warning / Failed Today</div><strong>{{ summary.today_warning_or_failed or 0 }}</strong></div></div>
+  </div>
+
+  <div class="card operator-panel scan-stage mb-3">
+    <div class="card-body p-4">
+      <form method="POST" action="{{ url_for('hub_ops.exception_overflow_scan') }}">
+        <input type="hidden" name="tripId" value="{{ form_data.tripId }}">
+        <input type="hidden" name="loadUnitId" value="{{ form_data.loadUnitId }}">
+
+        <div class="row g-3 align-items-end mb-3">
+          <div class="col-lg-3">
+            <label class="form-label text-white-50 small" for="operatorName">Operator Name</label>
+            <input class="form-control form-control-lg" id="operatorName" name="operatorName" value="{{ form_data.operatorName }}" maxlength="120">
+          </div>
+          <div class="col-lg-2">
+            <label class="form-label text-white-50 small" for="operatorCode">Operator Code</label>
+            <input class="form-control form-control-lg" id="operatorCode" name="operatorCode" value="{{ form_data.operatorCode }}" maxlength="80">
+          </div>
+          <div class="col-lg-2">
+            <label class="form-label text-white-50 small" for="deviceCode">Device Code</label>
+            <input class="form-control form-control-lg" id="deviceCode" name="deviceCode" value="{{ form_data.deviceCode }}" maxlength="80">
+          </div>
+          <div class="col-lg-2">
+            <label class="form-label text-white-50 small" for="diversionAction">Action</label>
+            <select class="form-select form-select-lg" id="diversionAction" name="diversionAction" required>
+              {% for value in action_values %}
+              <option value="{{ value }}" {% if form_data.diversionAction == value %}selected{% endif %}>{{ value }}</option>
+              {% endfor %}
+            </select>
+          </div>
+          <div class="col-lg-3">
+            <label class="form-label text-white-50 small" for="reasonCode">Reason</label>
+            <select class="form-select form-select-lg" id="reasonCode" name="reasonCode" required>
+              {% for value in reason_values %}
+              <option value="{{ value }}" {% if form_data.reasonCode == value %}selected{% endif %}>{{ value }}</option>
+              {% endfor %}
+            </select>
+          </div>
+        </div>
+
+        <div class="row g-3 align-items-end mb-3">
+          <div class="col-lg-8">
+            <label class="form-label text-white-50 small" for="scanCode">Main Scan Input</label>
+            <input class="form-control font-monospace text-uppercase" id="scanCode" name="scanCode" value="{{ form_data.scanCode }}" placeholder="Scan load unit code or group barcode" autocomplete="off" autofocus required>
+          </div>
+          <div class="col-lg-4 d-grid">
+            <button class="btn btn-warning btn-lg fw-semibold" type="submit">Apply Diversion</button>
+          </div>
+        </div>
+
+        <div class="row g-3">
+          <div class="col-lg-4">
+            <label class="form-label text-white-50 small" for="overflowBinId">Overflow / Manual Bin (optional)</label>
+            <select class="form-select form-select-lg" id="overflowBinId" name="overflowBinId">
+              <option value="">No bin assignment</option>
+              {% for bin in overflow_bins %}
+              <option value="{{ bin._id }}" {% if form_data.overflowBinId == bin._id | string %}selected{% endif %}>{{ bin.binCode }} | {{ bin.binType }} | {{ bin._facility.facilityCode if bin._facility else '—' }}</option>
+              {% endfor %}
+            </select>
+          </div>
+          <div class="col-lg-4">
+            <label class="form-label text-white-50 small" for="linkExceptionCaseCode">Link Existing Exception Case (optional)</label>
+            <input class="form-control form-control-lg text-uppercase" id="linkExceptionCaseCode" name="linkExceptionCaseCode" value="{{ form_data.linkExceptionCaseCode }}" placeholder="EXC-...">
+          </div>
+          <div class="col-lg-4">
+            <label class="form-label text-white-50 small" for="actionNotes">Action Notes (optional)</label>
+            <input class="form-control form-control-lg" id="actionNotes" name="actionNotes" value="{{ form_data.actionNotes }}" placeholder="Quick handling note for operations">
+          </div>
+        </div>
+
+        <div class="row g-3 mt-1">
+          <div class="col-lg-4 d-flex align-items-center">
+            <div class="form-check form-switch">
+              <input class="form-check-input" type="checkbox" role="switch" id="createExceptionCase" name="createExceptionCase" {% if form_data.createExceptionCase %}checked{% endif %}>
+              <label class="form-check-label" for="createExceptionCase">Create Exception Case</label>
+            </div>
+          </div>
+          <div class="col-lg-4">
+            <label class="form-label text-white-50 small" for="caseSummary">Case Summary</label>
+            <input class="form-control form-control-lg" id="caseSummary" name="caseSummary" value="{{ form_data.caseSummary }}" maxlength="240" placeholder="Required if creating case">
+          </div>
+          <div class="col-lg-4">
+            <label class="form-label text-white-50 small" for="caseDetails">Case Details</label>
+            <input class="form-control form-control-lg" id="caseDetails" name="caseDetails" value="{{ form_data.caseDetails }}" placeholder="Optional case details">
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div class="row g-3 mb-3">
+    <div class="col-lg-5">
+      {% set result_class = 'result-failed' %}
+      {% if feedback and feedback.level == 'SUCCESS' %}{% set result_class = 'result-success' %}{% elif feedback and feedback.level == 'WARNING' %}{% set result_class = 'result-warning' %}{% endif %}
+      <div class="card operator-panel result-panel {{ result_class }}">
+        <div class="card-header bg-transparent border-0 fw-semibold">Result Feedback</div>
+        <div class="card-body">
+          {% if feedback %}
+          <div class="small text-uppercase text-muted mb-1">{{ feedback.level }}</div>
+          <div class="fs-4 fw-semibold mb-2">{{ feedback.headline }}</div>
+          <div class="mb-2">{{ feedback.message }}</div>
+          {% if feedback.scannedCode %}<div class="small text-muted">Scanned Code: <span class="font-monospace fw-semibold">{{ feedback.scannedCode }}</span></div>{% endif %}
+          {% if feedback.loadUnit %}<div class="small text-muted">Load Unit: <span class="font-monospace fw-semibold">{{ feedback.loadUnit.loadUnitCode }}</span></div>{% endif %}
+          {% if exception_case_id %}<div class="mt-3"><a class="btn btn-sm btn-outline-dark" href="{{ url_for('exceptions.case_detail', case_id=exception_case_id) }}">Open Exception Case</a></div>{% endif %}
+          {% else %}
+          <div class="text-muted">No action submitted yet in this page view.</div>
+          {% endif %}
+        </div>
+      </div>
+    </div>
+
+    <div class="col-lg-7">
+      <div class="card operator-panel h-100">
+        <div class="card-header bg-white fw-semibold py-2">Last Scanned Item Summary</div>
+        <div class="card-body">
+          {% set item = feedback.loadUnit if feedback and feedback.loadUnit else prefill_load_unit %}
+          {% if item %}
+          <div class="row g-3 small">
+            <div class="col-md-4"><div class="text-muted">Load Unit</div><div class="font-monospace fw-semibold fs-5">{{ item.loadUnitCode }}</div></div>
+            <div class="col-md-4"><div class="text-muted">Current Status</div><div><span class="badge text-bg-light fs-6">{{ item.currentStatus }}</span></div></div>
+            <div class="col-md-4"><div class="text-muted">Handling Mode</div><div>{{ item.handlingMode or 'LOOSE' }}</div></div>
+            <div class="col-md-4"><div class="text-muted">Group Barcode</div><div class="font-monospace">{{ item.groupBarcode or '—' }}</div></div>
+            <div class="col-md-4"><div class="text-muted">Current Facility</div><div class="font-monospace">{{ item._currentFacility.facilityCode if item._currentFacility else '—' }}</div></div>
+            <div class="col-md-4"><div class="text-muted">Trip</div><div class="font-monospace">{{ item._trip.tripCode if item._trip else (trip.tripCode if trip else '—') }}</div></div>
+          </div>
+          {% else %}
+          <div class="text-muted">Scan a load unit to show item context and current operational status.</div>
+          {% endif %}
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="card operator-panel">
+    <div class="card-header bg-white fw-semibold py-2">Recent Actions / History</div>
+    <div class="table-responsive">
+      <table class="table align-middle mb-0">
+        <thead class="table-light">
+          <tr>
+            <th>Time</th>
+            <th>Action Event</th>
+            <th>Scanned</th>
+            <th>Load Unit</th>
+            <th>Trip</th>
+            <th>Result</th>
+            <th>Notes</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for event in recent_events %}
+          <tr class="{% if event.resultStatus == 'FAILED' %}table-danger{% elif event.resultStatus == 'WARNING' %}table-warning{% endif %}">
+            <td class="small">{{ event.eventAt.strftime('%Y-%m-%d %H:%M:%S') if event.eventAt else '—' }}</td>
+            <td><span class="badge text-bg-light">{{ event.eventType }}</span></td>
+            <td class="font-monospace">{{ event.scannedCode or '—' }}</td>
+            <td class="font-monospace">{{ event._loadUnit.loadUnitCode if event._loadUnit else '—' }}</td>
+            <td class="font-monospace">{{ event._trip.tripCode if event._trip else '—' }}</td>
+            <td>{% if event.resultStatus == 'SUCCESS' %}<span class="badge text-bg-success">SUCCESS</span>{% elif event.resultStatus == 'WARNING' %}<span class="badge text-bg-warning">WARNING</span>{% else %}<span class="badge text-bg-danger">FAILED</span>{% endif %}</td>
+            <td class="small">{{ event.notes or '—' }}</td>
+          </tr>
+          {% else %}
+          <tr><td colspan="7" class="text-center text-muted py-4">No exception/overflow diversion actions recorded yet.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+  window.addEventListener('load', function () {
+    var input = document.getElementById('scanCode');
+    if (input) {
+      input.focus();
+      input.select();
+    }
+  });
+</script>
+{% endblock %}

@@ -100,11 +100,21 @@
           <td>
             {% if trip._reconciliation %}
               <span class="badge {% if trip._reconciliation.discrepancyFlag %}text-bg-danger{% else %}text-bg-success{% endif %}">{{ trip._reconciliation.reconciliationStatus }}</span>
+               <div class="small text-muted mt-1">Unload {{ trip._operationalSummary.actual_unload_unique }}/{{ trip._operationalSummary.expected_count if trip._operationalSummary.expected_count is not none else '—' }}</div>
             {% else %}
               <span class="text-muted small">No reconciliation yet</span>
+               <div class="small text-muted mt-1">Unload {{ trip._operationalSummary.actual_unload_unique }}/{{ trip._operationalSummary.expected_count if trip._operationalSummary.expected_count is not none else '—' }}</div>
             {% endif %}
+              {% if trip._operationalSummary.unload_discrepancy %}
+              <div><span class="badge text-bg-warning mt-1">Unload discrepancy</span></div>
+              {% endif %}
           </td>
-          <td class="text-end"><a class="btn btn-sm btn-outline-primary" href="{{ url_for('hub_ops.trip_detail', trip_id=trip._id) }}">Open</a></td>
+          <td class="text-end">
+            <div class="btn-group btn-group-sm" role="group">
+              <a class="btn btn-outline-primary" href="{{ url_for('hub_ops.trip_detail', trip_id=trip._id) }}">Open</a>
+              <a class="btn btn-primary" href="{{ url_for('hub_ops.unload_scan', trip_id=trip._id) }}">Unload Scan</a>
+            </div>
+          </td>
         </tr>
         {% else %}
         <tr><td colspan="9" class="text-center text-muted py-4">No inbound trips match the current filters.</td></tr>

@@ -1,0 +1,467 @@
+{% extends "base.html" %}
+
+{% block title %}Network Map - Middle Mile{% endblock %}
+
+{% block extra_head %}
+<link
+  rel="stylesheet"
+  href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+  integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY="
+  crossorigin=""
+/>
+<style>
+  .map-shell {
+    max-width: 1500px;
+  }
+  .map-frame {
+    height: 70vh;
+    min-height: 520px;
+    border-radius: 1rem;
+    border: 1px solid #d9e2ec;
+    overflow: hidden;
+    background: #eef4f8;
+  }
+  .network-card {
+    border: 0;
+    border-radius: 1rem;
+    box-shadow: 0 .7rem 1.5rem rgba(15, 23, 42, .08);
+  }
+  .legend-chip {
+    border: 1px solid #d8e2ef;
+    border-radius: .6rem;
+    padding: .35rem .55rem;
+    background: #fff;
+    font-size: .76rem;
+    color: #344054;
+    display: inline-flex;
+    align-items: center;
+    gap: .4rem;
+  }
+  .legend-dot {
+    width: .7rem;
+    height: .7rem;
+    border-radius: 999px;
+    display: inline-block;
+  }
+  .legend-line {
+    width: 1.2rem;
+    height: 0;
+    border-top-width: 3px;
+    border-top-style: solid;
+    display: inline-block;
+  }
+  .ops-panel {
+    min-height: 520px;
+  }
+  .ops-section-title {
+    font-size: .72rem;
+    letter-spacing: .06em;
+    text-transform: uppercase;
+    color: #667085;
+    font-weight: 600;
+  }
+  .metric-pill {
+    border: 1px solid #d8e2ef;
+    border-radius: .55rem;
+    padding: .35rem .5rem;
+    background: #f8fbff;
+    min-width: 110px;
+  }
+  .metric-pill .label {
+    display: block;
+    color: #667085;
+    font-size: .69rem;
+    line-height: 1.1;
+  }
+  .metric-pill .value {
+    display: block;
+    font-weight: 700;
+    color: #0f2942;
+    margin-top: .1rem;
+  }
+  .leaflet-popup-content {
+    margin: .6rem .75rem;
+    min-width: 220px;
+  }
+  .leaflet-popup-content p {
+    margin-bottom: .3rem;
+  }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="map-shell container-fluid px-0">
+  <div class="page-header d-flex justify-content-between align-items-center flex-wrap gap-2">
+    <div>
+      <h1 class="h4 mb-1"><i class="bi bi-diagram-3 me-2 text-primary"></i>Network Map</h1>
+      <div class="small text-muted">Facility + lane topology with planned, live, and issue counters by node.</div>
+    </div>
+    <div class="d-flex gap-2">
+      <a class="btn btn-outline-secondary" href="{{ url_for('main.dashboard') }}">
+        <i class="bi bi-arrow-left me-1"></i>Back to Dashboard
+      </a>
+      <a class="btn btn-primary" href="{{ url_for('dispatch.trip_board') }}">
+        <i class="bi bi-kanban me-1"></i>Open Dispatch Board
+      </a>
+    </div>
+  </div>
+
+  <div class="card network-card mb-3">
+    <div class="card-body py-3">
+      <div class="row g-3 align-items-end">
+        <div class="col-6 col-md-3 col-xl-2">
+          <label class="form-label small text-muted mb-1">Facility Type</label>
+          <select class="form-select form-select-sm" id="facilityTypeFilter">
+            <option value="">All</option>
+            <option value="HUB">HUB</option>
+            <option value="DEPOT">DEPOT</option>
+            <option value="GATEWAY">GATEWAY</option>
+            <option value="YARD">YARD</option>
+            <option value="LOCKER_NODE">LOCKER_NODE</option>
+            <option value="PARTNER_NODE">PARTNER_NODE</option>
+          </select>
+        </div>
+        <div class="col-6 col-md-3 col-xl-2">
+          <label class="form-label small text-muted mb-1">Lane Type</label>
+          <select class="form-select form-select-sm" id="laneTypeFilter">
+            <option value="">All</option>
+            <option value="LINEHAUL">LINEHAUL</option>
+            <option value="FEEDER">FEEDER</option>
+            <option value="TRANSFER">TRANSFER</option>
+            <option value="INTERNATIONAL_INJECTION">INTERNATIONAL_INJECTION</option>
+            <option value="REVERSE">REVERSE</option>
+          </select>
+        </div>
+        <div class="col-6 col-md-3 col-xl-2">
+          <label class="form-label small text-muted mb-1">View Mode</label>
+          <select class="form-select form-select-sm" id="viewModeFilter">
+            <option value="network" {% if default_view_mode == 'network' %}selected{% endif %}>Network View</option>
+            <option value="heat" {% if default_view_mode == 'heat' %}selected{% endif %}>Operational Heat View</option>
+          </select>
+        </div>
+        <div class="col-6 col-md-3 col-xl-2">
+          <div class="form-check form-switch mt-4 pt-1">
+            <input class="form-check-input" type="checkbox" id="showOnlyHubs" />
+            <label class="form-check-label small" for="showOnlyHubs">Show only hubs</label>
+          </div>
+          <div class="form-check form-switch mt-1">
+            <input class="form-check-input" type="checkbox" id="showOnlySorter" />
+            <label class="form-check-label small" for="showOnlySorter">Only sorter-enabled</label>
+          </div>
+        </div>
+        <div class="col-12 col-xl-4">
+          <div class="d-flex flex-wrap gap-2 justify-content-xl-end">
+            <span class="badge text-bg-light border">Mapped facilities: {{ map_payload.totals.mappedFacilities }} / {{ map_payload.totals.activeFacilities }}</span>
+            <span class="badge text-bg-light border">Mapped lanes: {{ map_payload.totals.mappedLanes }} / {{ map_payload.totals.activeLanes }}</span>
+            {% if map_payload.warnings.skippedFacilitiesWithoutCoordinates %}
+              <span class="badge text-bg-warning">Skipped no-coord facilities: {{ map_payload.warnings.skippedFacilitiesWithoutCoordinates }}</span>
+            {% endif %}
+            {% if map_payload.warnings.skippedLanesMissingCoordinates %}
+              <span class="badge text-bg-warning">Skipped lanes missing endpoints: {{ map_payload.warnings.skippedLanesMissingCoordinates }}</span>
+            {% endif %}
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="row g-3 mb-3">
+    <div class="col-lg-8">
+      <div class="card network-card h-100">
+        <div class="card-body p-2">
+          <div id="networkMap" class="map-frame"></div>
+        </div>
+      </div>
+    </div>
+    <div class="col-lg-4">
+      <div class="card network-card ops-panel h-100">
+        <div class="card-header bg-white border-0 pb-0">
+          <h6 class="mb-1">Operational Detail</h6>
+          <div class="small text-muted">Click a facility node or lane to inspect real-time summary.</div>
+        </div>
+        <div class="card-body" id="opsDetailPanel">
+          <div class="text-muted small">No selection yet.</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="card network-card mb-4">
+    <div class="card-body py-3">
+      <div class="ops-section-title mb-2">Legend</div>
+      <div class="d-flex flex-wrap gap-2 mb-3">
+        <span class="legend-chip"><span class="legend-dot" style="background:#0d6efd"></span> HUB</span>
+        <span class="legend-chip"><span class="legend-dot" style="background:#198754"></span> DEPOT</span>
+        <span class="legend-chip"><span class="legend-dot" style="background:#6610f2"></span> GATEWAY</span>
+        <span class="legend-chip"><span class="legend-dot" style="background:#fd7e14"></span> YARD</span>
+        <span class="legend-chip"><span class="legend-dot" style="background:#6c757d"></span> PARTNER_NODE / LOCKER_NODE</span>
+        <span class="legend-chip"><span class="legend-dot" style="background:#111; border:2px solid #fff; box-shadow:0 0 0 2px #111"></span> Sorter-enabled facility</span>
+      </div>
+      <div class="d-flex flex-wrap gap-2 mb-2">
+        <span class="legend-chip"><span class="legend-line" style="border-color:#0b5ed7"></span> LINEHAUL</span>
+        <span class="legend-chip"><span class="legend-line" style="border-color:#198754"></span> FEEDER</span>
+        <span class="legend-chip"><span class="legend-line" style="border-color:#6f42c1"></span> TRANSFER</span>
+        <span class="legend-chip"><span class="legend-line" style="border-color:#0dcaf0"></span> INTERNATIONAL_INJECTION</span>
+        <span class="legend-chip"><span class="legend-line" style="border-color:#dc3545"></span> REVERSE</span>
+      </div>
+      <div class="small text-muted">
+        Note: current model enums map OVERFLOW_YARD to YARD and REPLENISHMENT_NODE to PARTNER_NODE.
+        CROSS_DOCK and DIRECT lanes are displayed as TRANSFER; OVERFLOW lanes are displayed as REVERSE.
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script id="networkMapPayload" type="application/json">{{ map_payload | tojson }}</script>
+<script
+  src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+  integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo="
+  crossorigin=""
+></script>
+<script>
+  const mapData = JSON.parse(document.getElementById("networkMapPayload").textContent || "{}");
+  const panelEl = document.getElementById("opsDetailPanel");
+
+  const nodeColorByType = {
+    HUB: "#0d6efd",
+    DEPOT: "#198754",
+    GATEWAY: "#6610f2",
+    YARD: "#fd7e14",
+    LOCKER_NODE: "#6c757d",
+    PARTNER_NODE: "#6c757d"
+  };
+
+  const laneStyleByType = {
+    LINEHAUL: { color: "#0b5ed7", weight: 4, dashArray: null },
+    FEEDER: { color: "#198754", weight: 3, dashArray: "8 6" },
+    TRANSFER: { color: "#6f42c1", weight: 3, dashArray: "2 8" },
+    INTERNATIONAL_INJECTION: { color: "#0dcaf0", weight: 3, dashArray: "10 4" },
+    REVERSE: { color: "#dc3545", weight: 3, dashArray: "3 6" }
+  };
+
+  const map = L.map("networkMap", { preferCanvas: true, zoomControl: true });
+  const romaniaCenter = [45.9432, 24.9668];
+  map.setView(romaniaCenter, 6);
+
+  L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+    maxZoom: 18,
+    attribution: '&copy; OpenStreetMap contributors'
+  }).addTo(map);
+
+  const nodeById = {};
+  mapData.facility_nodes.forEach((node) => {
+    nodeById[node.id] = node;
+  });
+
+  const layerGroup = L.layerGroup().addTo(map);
+
+  function getNodeColor(node, mode) {
+    if (mode === "heat") {
+      const score = Number(node.issueScore || 0);
+      if (score >= 4) return "#b42318";
+      if (score >= 2) return "#f79009";
+      return "#12b76a";
+    }
+    return nodeColorByType[node.displayFacilityType] || "#6c757d";
+  }
+
+  function getLaneStyle(edge) {
+    return laneStyleByType[edge.displayLaneType] || { color: "#6c757d", weight: 3, dashArray: "6 6" };
+  }
+
+  function formatBool(flag) {
+    return flag ? "Yes" : "No";
+  }
+
+  function facilityLinksHtml(node) {
+    const id = encodeURIComponent(node.id);
+    return `
+      <div class="d-flex flex-wrap gap-2 mt-2">
+        <a class="btn btn-sm btn-outline-primary" href="/network/facilities/${id}">Facility detail</a>
+        <a class="btn btn-sm btn-outline-secondary" href="/hub-ops/inbound?destinationFacilityId=${id}">Inbound board</a>
+        <a class="btn btn-sm btn-outline-secondary" href="/hub-ops/outbound?originFacilityId=${id}">Outbound board</a>
+      </div>
+    `;
+  }
+
+  function laneLinksHtml(edge) {
+    const id = encodeURIComponent(edge.id);
+    return `
+      <div class="d-flex flex-wrap gap-2 mt-2">
+        <a class="btn btn-sm btn-outline-primary" href="/network/lanes/${id}">Lane detail</a>
+      </div>
+    `;
+  }
+
+  function renderFacilityPanel(node) {
+    const m = node.metrics || {};
+    panelEl.innerHTML = `
+      <div class="d-flex justify-content-between align-items-start mb-2">
+        <div>
+          <h6 class="mb-0">${node.facilityCode} - ${node.name}</h6>
+          <div class="small text-muted">${node.displayFacilityType} | ${node.city}, ${node.countryCode}</div>
+        </div>
+        <span class="badge text-bg-light border">Issue score: ${node.issueScore}</span>
+      </div>
+
+      <div class="small mb-3">
+        <strong>Sorter:</strong> ${node.sorterStatusLabel}${node.sorterName ? ` (${node.sorterName})` : ""}
+      </div>
+
+      <div class="ops-section-title mb-2">Planned</div>
+      <div class="d-flex flex-wrap gap-2 mb-3">
+        <div class="metric-pill"><span class="label">Related trip plans</span><span class="value">${m.planned_related_trip_plans || 0}</span></div>
+        <div class="metric-pill"><span class="label">Planned arrivals</span><span class="value">${m.planned_arrivals || 0}</span></div>
+        <div class="metric-pill"><span class="label">Planned departures</span><span class="value">${m.planned_departures || 0}</span></div>
+      </div>
+
+      <div class="ops-section-title mb-2">Operational</div>
+      <div class="d-flex flex-wrap gap-2 mb-3">
+        <div class="metric-pill"><span class="label">Inbound now</span><span class="value">${m.inbound_trips_now || 0}</span></div>
+        <div class="metric-pill"><span class="label">Outbound now</span><span class="value">${m.outbound_trips_now || 0}</span></div>
+        <div class="metric-pill"><span class="label">Awaiting dock</span><span class="value">${m.trips_awaiting_dock || 0}</span></div>
+        <div class="metric-pill"><span class="label">Unloading</span><span class="value">${m.trips_unloading || 0}</span></div>
+        <div class="metric-pill"><span class="label">Ready to dispatch</span><span class="value">${m.trips_ready_to_dispatch || 0}</span></div>
+      </div>
+
+      <div class="ops-section-title mb-2">Issues</div>
+      <div class="d-flex flex-wrap gap-2 mb-3">
+        <div class="metric-pill"><span class="label">Discrepancies</span><span class="value">${m.discrepancy_count || 0}</span></div>
+        <div class="metric-pill"><span class="label">Blocked readiness</span><span class="value">${m.blocked_outbound_readiness || 0}</span></div>
+        <div class="metric-pill"><span class="label">Manifest not closed</span><span class="value">${m.manifest_not_closed || 0}</span></div>
+        <div class="metric-pill"><span class="label">Incomplete load</span><span class="value">${m.incomplete_load || 0}</span></div>
+        <div class="metric-pill"><span class="label">Active exceptions</span><span class="value">${m.active_exceptions || 0}</span></div>
+        <div class="metric-pill"><span class="label">At-risk trips</span><span class="value">${m.at_risk_trips || 0}</span></div>
+      </div>
+
+      <div class="ops-section-title mb-2">Gate Occupancy</div>
+      <div class="d-flex flex-wrap gap-2 mb-3">
+        <div class="metric-pill"><span class="label">Total gates</span><span class="value">${m.total_gates || 0}</span></div>
+        <div class="metric-pill"><span class="label">Available</span><span class="value">${m.available_gates || 0}</span></div>
+        <div class="metric-pill"><span class="label">Occupied</span><span class="value">${m.occupied_gates || 0}</span></div>
+        <div class="metric-pill"><span class="label">Blocked/Maint.</span><span class="value">${m.blocked_maintenance_gates || 0}</span></div>
+      </div>
+
+      ${facilityLinksHtml(node)}
+    `;
+  }
+
+  function renderLanePanel(edge) {
+    panelEl.innerHTML = `
+      <div class="d-flex justify-content-between align-items-start mb-2">
+        <div>
+          <h6 class="mb-0">${edge.laneCode}</h6>
+          <div class="small text-muted">${edge.originFacilityCode} -> ${edge.destinationFacilityCode}</div>
+        </div>
+        <span class="badge text-bg-light border">${edge.displayLaneType}</span>
+      </div>
+
+      <div class="ops-section-title mb-2">Lane Summary</div>
+      <div class="d-flex flex-wrap gap-2 mb-3">
+        <div class="metric-pill"><span class="label">Origin</span><span class="value">${edge.originFacilityName || edge.originFacilityCode}</span></div>
+        <div class="metric-pill"><span class="label">Destination</span><span class="value">${edge.destinationFacilityName || edge.destinationFacilityCode}</span></div>
+        <div class="metric-pill"><span class="label">Lane type</span><span class="value">${edge.displayLaneType}</span></div>
+        <div class="metric-pill"><span class="label">Distance (km)</span><span class="value">${edge.distanceKm ?? "-"}</span></div>
+        <div class="metric-pill"><span class="label">Duration (min)</span><span class="value">${edge.durationMin ?? "-"}</span></div>
+        <div class="metric-pill"><span class="label">Premium protection</span><span class="value">${formatBool(edge.supportsPremiumProtection)}</span></div>
+        <div class="metric-pill"><span class="label">Reroute support</span><span class="value">${formatBool(edge.supportsReroute)}</span></div>
+        <div class="metric-pill"><span class="label">Trips on lane</span><span class="value">${edge.tripCount || 0}</span></div>
+      </div>
+
+      ${laneLinksHtml(edge)}
+    `;
+  }
+
+  function renderMap() {
+    layerGroup.clearLayers();
+
+    const facilityTypeFilter = document.getElementById("facilityTypeFilter").value;
+    const laneTypeFilter = document.getElementById("laneTypeFilter").value;
+    const showOnlyHubs = document.getElementById("showOnlyHubs").checked;
+    const showOnlySorter = document.getElementById("showOnlySorter").checked;
+    const viewMode = document.getElementById("viewModeFilter").value;
+
+    const visibleNodes = mapData.facility_nodes.filter((node) => {
+      if (showOnlyHubs && node.displayFacilityType !== "HUB") return false;
+      if (showOnlySorter && !node.hasAutomatedSorter) return false;
+      if (facilityTypeFilter && node.displayFacilityType !== facilityTypeFilter) return false;
+      return true;
+    });
+
+    const visibleNodeIds = new Set(visibleNodes.map((node) => node.id));
+
+    const visibleEdges = mapData.lane_edges.filter((edge) => {
+      if (laneTypeFilter && edge.displayLaneType !== laneTypeFilter) return false;
+      if (!visibleNodeIds.has(edge.originFacilityId)) return false;
+      if (!visibleNodeIds.has(edge.destinationFacilityId)) return false;
+      return true;
+    });
+
+    visibleEdges.forEach((edge) => {
+      const origin = nodeById[edge.originFacilityId];
+      const destination = nodeById[edge.destinationFacilityId];
+      if (!origin || !destination) return;
+
+      const style = getLaneStyle(edge);
+      const polyline = L.polyline(
+        [[origin.lat, origin.lon], [destination.lat, destination.lon]],
+        {
+          color: style.color,
+          weight: style.weight,
+          opacity: 0.85,
+          dashArray: style.dashArray
+        }
+      );
+
+      polyline.bindPopup(`
+        <div>
+          <strong>${edge.laneCode}</strong><br/>
+          <span class="text-muted small">${edge.originFacilityCode} -> ${edge.destinationFacilityCode}</span><br/>
+          <span class="badge text-bg-light border mt-1">${edge.displayLaneType}</span>
+        </div>
+      `);
+      polyline.on("click", () => renderLanePanel(edge));
+      polyline.addTo(layerGroup);
+    });
+
+    visibleNodes.forEach((node) => {
+      const marker = L.circleMarker([node.lat, node.lon], {
+        radius: node.hasAutomatedSorter ? 9 : 7,
+        color: node.hasAutomatedSorter ? "#111" : getNodeColor(node, viewMode),
+        weight: node.hasAutomatedSorter ? 2 : 1,
+        fillColor: getNodeColor(node, viewMode),
+        fillOpacity: 0.9
+      });
+
+      marker.bindPopup(`
+        <div>
+          <strong>${node.facilityCode}</strong> - ${node.name}<br/>
+          <span class="text-muted small">${node.displayFacilityType} | ${node.city}, ${node.countryCode}</span><br/>
+          <span class="small">Inbound: ${node.metrics.inbound_trips_now || 0} | Outbound: ${node.metrics.outbound_trips_now || 0}</span>
+        </div>
+      `);
+      marker.on("click", () => renderFacilityPanel(node));
+      marker.addTo(layerGroup);
+    });
+
+    if (visibleNodes.length > 0) {
+      const bounds = L.latLngBounds(visibleNodes.map((node) => [node.lat, node.lon]));
+      map.fitBounds(bounds.pad(0.25));
+    } else {
+      map.setView(romaniaCenter, 6);
+    }
+  }
+
+  document.getElementById("facilityTypeFilter").value = "{{ active_facility_filter }}";
+  document.getElementById("laneTypeFilter").value = "{{ active_lane_filter }}";
+
+  ["facilityTypeFilter", "laneTypeFilter", "showOnlyHubs", "showOnlySorter", "viewModeFilter"].forEach((id) => {
+    const element = document.getElementById(id);
+    element.addEventListener("change", renderMap);
+  });
+
+  renderMap();
+</script>
+{% endblock %}
