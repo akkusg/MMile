@@ -31,6 +31,7 @@ def index():
         sort_by=sort_by,
         sort_dir=sort_dir,
     )
+    map_payload = mon_svc.build_live_trip_map_payload(trips)
 
     all_trips = dispatch_svc.list_trips()
     origin_options = {}
@@ -60,6 +61,7 @@ def index():
     return render_template(
         "monitoring/index.html",
         trips=trips,
+        map_payload=map_payload,
         filters=filters,
         sort_by=sort_by,
         sort_dir=sort_dir,
@@ -88,11 +90,13 @@ def trip_detail(trip_id):
         "recordedAt": datetime.now().strftime("%Y-%m-%dT%H:%M"),
         "sourceType": TripPositionSourceType.MANUAL.value,
     }
+    map_payload = mon_svc.build_trip_detail_map_payload(detail["trip"], detail["latest_position"])
     return render_template(
         "monitoring/trip_detail.html",
         trip=detail["trip"],
         latest_position=detail["latest_position"],
         positions=detail["positions"],
+        map_payload=map_payload,
         form_data=form_data,
         source_types=[x.value for x in TripPositionSourceType],
     )

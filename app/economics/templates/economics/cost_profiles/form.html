@@ -1,0 +1,123 @@
+{% extends "base.html" %}
+{% block title %}{{ 'Edit' if profile else 'New' }} Cost Profile - Middle Mile{% endblock %}
+
+{% block content %}
+<div class="page-header d-flex justify-content-between align-items-center">
+  <h1 class="h4 mb-0">
+    <i class="bi bi-sliders me-2 text-primary"></i>{{ 'Edit' if profile else 'New' }} Cost Profile
+  </h1>
+  <a href="{{ url_for('economics.cost_profile_list') }}" class="btn btn-outline-secondary btn-sm">Back</a>
+</div>
+
+{% include '_flash_messages.html' %}
+
+<div class="card border-0 shadow-sm">
+  <div class="card-body small">
+    <form method="POST" action="{{ action_url }}" class="row g-3">
+      <div class="col-md-4">
+        <label class="form-label">Profile Code</label>
+        <input class="form-control form-control-sm" name="profileCode" value="{{ form_data.profileCode or '' }}" required>
+      </div>
+      <div class="col-md-4">
+        <label class="form-label">Name</label>
+        <input class="form-control form-control-sm" name="name" value="{{ form_data.name or '' }}">
+      </div>
+      <div class="col-md-2">
+        <label class="form-label">Scope Type</label>
+        <select class="form-select form-select-sm" name="scopeType" required>
+          {% for st in options.scopeTypes %}
+          <option value="{{ st }}" {% if form_data.scopeType == st %}selected{% endif %}>{{ st }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="col-md-2">
+        <label class="form-label">Currency</label>
+        <input class="form-control form-control-sm" name="currency" value="{{ form_data.currency or 'RON' }}">
+      </div>
+
+      <div class="col-md-4">
+        <label class="form-label">Scope Ref ID (for FACILITY/LANE/TRIP)</label>
+        <input class="form-control form-control-sm" name="scopeRefId" value="{{ form_data.scopeRefId or '' }}" placeholder="ObjectId">
+      </div>
+      <div class="col-md-4">
+        <label class="form-label">Vehicle Type Code (for VEHICLE_TYPE)</label>
+        <input class="form-control form-control-sm" name="scopeRefCode" value="{{ form_data.scopeRefCode or '' }}" placeholder="e.g. MEGA_TRAILER">
+      </div>
+      <div class="col-md-4">
+        <label class="form-label">Quick References</label>
+        <div class="small text-muted border rounded p-2" style="max-height: 88px; overflow:auto;">
+          Facilities: {% for f in options.facilities[:6] %}<span class="font-monospace">{{ f._id }}</span>({{ f.facilityCode }}) {% endfor %}
+          <br>Lanes: {% for l in options.lanes[:6] %}<span class="font-monospace">{{ l._id }}</span>({{ l.laneCode }}) {% endfor %}
+          <br>Trip proposals: {% for t in options.tripPlans[:4] %}<span class="font-monospace">{{ t._id }}</span>({{ t.tripPlanCode }}) {% endfor %}
+        </div>
+      </div>
+
+      <div class="col-md-2">
+        <label class="form-label">Base Trip Cost</label>
+        <input class="form-control form-control-sm" type="number" step="0.01" min="0" name="baseTripCost" value="{{ form_data.baseTripCost }}">
+      </div>
+      <div class="col-md-2">
+        <label class="form-label">Cost / km</label>
+        <input class="form-control form-control-sm" type="number" step="0.01" min="0" name="costPerKm" value="{{ form_data.costPerKm }}">
+      </div>
+      <div class="col-md-2">
+        <label class="form-label">Cost / min</label>
+        <input class="form-control form-control-sm" type="number" step="0.01" min="0" name="costPerMin" value="{{ form_data.costPerMin }}">
+      </div>
+      <div class="col-md-2">
+        <label class="form-label">Cost / parcel</label>
+        <input class="form-control form-control-sm" type="number" step="0.01" min="0" name="costPerParcel" value="{{ form_data.costPerParcel }}">
+      </div>
+      <div class="col-md-2">
+        <label class="form-label">Target Load Factor</label>
+        <input class="form-control form-control-sm" type="number" step="0.01" min="0" max="1" name="targetLoadFactor" value="{{ form_data.targetLoadFactor }}">
+      </div>
+      <div class="col-md-2">
+        <label class="form-label">Underfill Penalty</label>
+        <input class="form-control form-control-sm" type="number" step="0.01" min="0" name="underfillPenaltyPerTrip" value="{{ form_data.underfillPenaltyPerTrip }}">
+      </div>
+
+      <div class="col-md-3">
+        <label class="form-label">Shortage Penalty</label>
+        <input class="form-control form-control-sm" type="number" step="0.01" min="0" name="shortagePenaltyCost" value="{{ form_data.shortagePenaltyCost }}">
+      </div>
+      <div class="col-md-3">
+        <label class="form-label">Delay Penalty / hour</label>
+        <input class="form-control form-control-sm" type="number" step="0.01" min="0" name="delayPenaltyPerHour" value="{{ form_data.delayPenaltyPerHour }}">
+      </div>
+      <div class="col-md-3">
+        <label class="form-label">Discrepancy Penalty</label>
+        <input class="form-control form-control-sm" type="number" step="0.01" min="0" name="discrepancyPenaltyCost" value="{{ form_data.discrepancyPenaltyCost }}">
+      </div>
+      <div class="col-md-3">
+        <label class="form-label">Exception-heavy Penalty</label>
+        <input class="form-control form-control-sm" type="number" step="0.01" min="0" name="exceptionPenaltyCost" value="{{ form_data.exceptionPenaltyCost }}">
+      </div>
+
+      <div class="col-md-4">
+        <label class="form-label">Recovery Action Unit Cost</label>
+        <input class="form-control form-control-sm" type="number" step="0.01" min="0" name="recoveryActionUnitCost" value="{{ form_data.recoveryActionUnitCost }}">
+      </div>
+      <div class="col-md-4">
+        <label class="form-label">Extra Trip Multiplier</label>
+        <input class="form-control form-control-sm" type="number" step="0.01" min="0" name="extraTripMultiplier" value="{{ form_data.extraTripMultiplier }}">
+      </div>
+      <div class="col-md-4">
+        <div class="form-check mt-4 pt-2">
+          <input class="form-check-input" type="checkbox" id="isActive" name="isActive" {% if form_data.isActive %}checked{% endif %}>
+          <label class="form-check-label" for="isActive">Active profile</label>
+        </div>
+      </div>
+
+      <div class="col-12">
+        <label class="form-label">Notes</label>
+        <textarea class="form-control form-control-sm" rows="3" name="notes">{{ form_data.notes or '' }}</textarea>
+      </div>
+
+      <div class="col-12 d-flex justify-content-end">
+        <button class="btn btn-primary btn-sm" type="submit">Save Profile</button>
+      </div>
+    </form>
+  </div>
+</div>
+{% endblock %}

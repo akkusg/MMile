@@ -1,0 +1,185 @@
+{% extends "base.html" %}
+{% block title %}Cost & Economics - Middle Mile{% endblock %}
+
+{% block content %}
+<div class="page-header d-flex justify-content-between align-items-center">
+  <div>
+    <h1 class="h4 mb-0"><i class="bi bi-cash-coin me-2 text-primary"></i>Cost & Economics</h1>
+    <div class="small text-muted">Deterministic cost-to-serve, lane economics, and service trade-off visibility.</div>
+  </div>
+  <div class="d-flex gap-2">
+    <a href="{{ url_for('economics.cost_profile_list') }}" class="btn btn-outline-secondary btn-sm">
+      <i class="bi bi-sliders me-1"></i>Cost Profiles
+    </a>
+    <a href="{{ url_for('economics.cost_profile_new') }}" class="btn btn-primary btn-sm">
+      <i class="bi bi-plus-lg me-1"></i>New Profile
+    </a>
+  </div>
+</div>
+
+{% include '_flash_messages.html' %}
+
+<div class="card border-0 shadow-sm mb-4">
+  <div class="card-body">
+    <form method="GET" class="row g-2 align-items-end small">
+      <div class="col-md-3">
+        <label class="form-label mb-1">Plan Run</label>
+        <select class="form-select form-select-sm" name="cycleId">
+          <option value="">Recent horizon</option>
+          {% for cycle in options.cycles %}
+          <option value="{{ cycle._id }}" {% if dashboard.filters.cycleId == cycle._id|string %}selected{% endif %}>
+            {{ cycle.cycleCode }}
+          </option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="col-md-3">
+        <label class="form-label mb-1">Lane</label>
+        <select class="form-select form-select-sm" name="laneId">
+          <option value="">All lanes</option>
+          {% for lane in options.lanes %}
+          <option value="{{ lane._id }}" {% if dashboard.filters.laneId == lane._id|string %}selected{% endif %}>{{ lane.laneCode }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="col-md-3">
+        <label class="form-label mb-1">Facility</label>
+        <select class="form-select form-select-sm" name="facilityId">
+          <option value="">All facilities</option>
+          {% for facility in options.facilities %}
+          <option value="{{ facility._id }}" {% if dashboard.filters.facilityId == facility._id|string %}selected{% endif %}>{{ facility.facilityCode }} - {{ facility.name }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="col-md-2">
+        <label class="form-label mb-1">Horizon (days)</label>
+        <input class="form-control form-control-sm" type="number" min="1" max="60" name="horizonDays" value="{{ dashboard.filters.horizonDays }}">
+      </div>
+      <div class="col-md-1 d-grid">
+        <button class="btn btn-sm btn-outline-primary" type="submit">Apply</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<div class="row g-3 mb-4">
+  <div class="col-md-2"><div class="card border-0 shadow-sm h-100"><div class="card-body"><div class="text-muted small">Proposals</div><div class="h4 mb-0">{{ dashboard.summary.proposalCount }}</div></div></div></div>
+  <div class="col-md-2"><div class="card border-0 shadow-sm h-100"><div class="card-body"><div class="text-muted small">Converted</div><div class="h4 mb-0">{{ dashboard.summary.convertedCount }}</div></div></div></div>
+  <div class="col-md-2"><div class="card border-0 shadow-sm h-100"><div class="card-body"><div class="text-muted small">Est. Total Cost</div><div class="h5 mb-0">{{ dashboard.summary.estimatedTotalCost }} RON</div></div></div></div>
+  <div class="col-md-2"><div class="card border-0 shadow-sm h-100"><div class="card-body"><div class="text-muted small">Avg / Proposal</div><div class="h5 mb-0">{{ dashboard.summary.avgEstimatedCost }} RON</div></div></div></div>
+  <div class="col-md-2"><div class="card border-0 shadow-sm h-100"><div class="card-body"><div class="text-muted small">Est. / Parcel</div><div class="h5 mb-0">{{ dashboard.summary.estimatedCostPerParcel if dashboard.summary.estimatedCostPerParcel is not none else '-' }}</div></div></div></div>
+  <div class="col-md-2"><div class="card border-0 shadow-sm h-100"><div class="card-body"><div class="text-muted small">High Risk</div><div class="h4 mb-0 text-danger">{{ dashboard.summary.highRiskCount }}</div></div></div></div>
+</div>
+
+<div class="row g-3 mb-4">
+  <div class="col-lg-8">
+    <div class="card border-0 shadow-sm h-100">
+      <div class="card-header bg-white fw-semibold py-2 small"><i class="bi bi-signpost-split me-2 text-primary"></i>Disruption Cost Impacts</div>
+      <div class="card-body small">
+        <div class="row g-2 text-center">
+          <div class="col-md-2"><div class="border rounded py-2"><div class="text-muted">Extra Trip</div><div class="fw-semibold">{{ dashboard.disruptionCosts.extraTripImpact }} RON</div></div></div>
+          <div class="col-md-2"><div class="border rounded py-2"><div class="text-muted">Shortage</div><div class="fw-semibold">{{ dashboard.disruptionCosts.shortagePenalty }} RON</div></div></div>
+          <div class="col-md-2"><div class="border rounded py-2"><div class="text-muted">Recovery</div><div class="fw-semibold">{{ dashboard.disruptionCosts.recoveryPenalty }} RON</div></div></div>
+          <div class="col-md-3"><div class="border rounded py-2"><div class="text-muted">Discrepancy</div><div class="fw-semibold">{{ dashboard.disruptionCosts.discrepancyPenalty }} RON</div></div></div>
+          <div class="col-md-3"><div class="border rounded py-2"><div class="text-muted">Exception-heavy</div><div class="fw-semibold">{{ dashboard.disruptionCosts.exceptionPenalty }} RON</div></div></div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="col-lg-4">
+    <div class="card border-0 shadow-sm h-100">
+      <div class="card-header bg-white fw-semibold py-2 small"><i class="bi bi-lightbulb me-2 text-primary"></i>Planner Hints</div>
+      <div class="card-body small">
+        {% if dashboard.hints %}
+        <ul class="mb-0">
+          {% for hint in dashboard.hints %}
+          <li>{{ hint }}</li>
+          {% endfor %}
+        </ul>
+        {% else %}
+        <span class="text-muted">No major economics risk pattern detected in current filter window.</span>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="card border-0 shadow-sm mb-4">
+  <div class="card-header bg-white fw-semibold py-2 small"><i class="bi bi-arrow-left-right me-2 text-primary"></i>Lane Economics</div>
+  <div class="table-responsive">
+    <table class="table table-sm align-middle mb-0">
+      <thead class="table-light">
+        <tr>
+          <th>Lane</th>
+          <th class="text-end">Proposals</th>
+          <th class="text-end">Total Cost</th>
+          <th class="text-end">Avg Cost/Parcel</th>
+          <th class="text-end">High Risk</th>
+          <th class="text-end">Disruption Cost</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for row in dashboard.laneRows %}
+        <tr>
+          <td class="font-monospace">{{ row.laneCode }}</td>
+          <td class="text-end">{{ row.proposalCount }}</td>
+          <td class="text-end">{{ row.totalCost }}</td>
+          <td class="text-end">{{ row.avgCostPerParcel if row.avgCostPerParcel is not none else '-' }}</td>
+          <td class="text-end">{{ row.highRiskCount }}</td>
+          <td class="text-end">{{ row.disruptionCost }}</td>
+        </tr>
+        {% else %}
+        <tr><td colspan="6" class="text-center text-muted py-3">No lane economics rows available for current filters.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<div class="card border-0 shadow-sm">
+  <div class="card-header bg-white fw-semibold py-2 small"><i class="bi bi-table me-2 text-primary"></i>Trip Economics And Trade-off Signals</div>
+  <div class="table-responsive">
+    <table class="table table-sm align-middle mb-0">
+      <thead class="table-light">
+        <tr>
+          <th>Proposal</th>
+          <th>Lane</th>
+          <th>Strategy</th>
+          <th class="text-end">Est. Cost</th>
+          <th class="text-end">Cost/Parcel</th>
+          <th>Risk</th>
+          <th>Trade-off</th>
+          <th>Method</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for row in dashboard.tripRows %}
+        <tr>
+          <td>
+            {% if row.cycleId and row.tripProposalId %}
+            <a class="font-monospace text-decoration-none" href="{{ url_for('planning.trip_plan_detail', cycle_id=row.cycleId, plan_id=row.tripProposalId) }}">{{ row.tripProposalCode }}</a>
+            {% else %}
+            <span class="font-monospace">{{ row.tripProposalCode }}</span>
+            {% endif %}
+            {% if row.tripCode %}<div class="small text-muted">Trip {{ row.tripCode }}</div>{% endif %}
+          </td>
+          <td class="small"><span class="font-monospace">{{ row.laneCode }}</span><div class="text-muted">{{ row.originFacilityCode or '-' }} -> {{ row.destinationFacilityCode or '-' }}</div></td>
+          <td>{{ row.serviceStrategy }}</td>
+          <td class="text-end fw-semibold">{{ row.estimatedCost }}</td>
+          <td class="text-end">{{ row.costPerParcel if row.costPerParcel is not none else '-' }}</td>
+          <td>
+            <span class="badge {% if row.risk == 'HIGH' %}bg-danger{% elif row.risk == 'MEDIUM' %}bg-warning text-dark{% else %}bg-success{% endif %}">{{ row.risk }}</span>
+          </td>
+          <td>
+            <span class="badge bg-light text-dark border">{{ row.tradeoffTag }}</span>
+          </td>
+          <td class="small">{{ row.method }}</td>
+        </tr>
+        {% else %}
+        <tr><td colspan="8" class="text-center text-muted py-3">No trip economics rows available.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

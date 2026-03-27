@@ -1,0 +1,95 @@
+{% extends "base.html" %}
+{% block title %}{{ shipment.shipmentNo }} — Middle Mile{% endblock %}
+
+{% block content %}
+
+<div class="page-header d-flex justify-content-between align-items-center">
+  <div>
+    <nav aria-label="breadcrumb" class="mb-1">
+      <ol class="breadcrumb mb-0 small">
+        <li class="breadcrumb-item"><a href="{{ url_for('shipments.shipment_list') }}">Shipments</a></li>
+        <li class="breadcrumb-item active">{{ shipment.shipmentNo }}</li>
+      </ol>
+    </nav>
+    <h1 class="h4 mb-0 font-monospace">{{ shipment.shipmentNo }}</h1>
+  </div>
+  <a href="{{ url_for('shipments.shipment_edit', shipment_id=shipment._id) }}" class="btn btn-outline-primary btn-sm">
+    <i class="bi bi-pencil me-1"></i>Edit
+  </a>
+</div>
+
+<div class="row g-4">
+  <div class="col-lg-6">
+    <div class="card border-0 shadow-sm mb-4">
+      <div class="card-header bg-white fw-semibold py-2 small"><i class="bi bi-info-circle me-2 text-primary"></i>Shipment Identity</div>
+      <div class="card-body small">
+        <dl class="row mb-0">
+          <dt class="col-sm-5 text-muted fw-normal">Shipment No</dt><dd class="col-sm-7 font-monospace">{{ shipment.shipmentNo }}</dd>
+          <dt class="col-sm-5 text-muted fw-normal">State</dt><dd class="col-sm-7">{{ shipment.status or '—' }}</dd>
+          <dt class="col-sm-5 text-muted fw-normal">Service Priority</dt><dd class="col-sm-7">{{ shipment.servicePriority }}</dd>
+          <dt class="col-sm-5 text-muted fw-normal">Origin</dt><dd class="col-sm-7">{% if shipment._originFacility %}<span class="font-monospace">{{ shipment._originFacility.facilityCode }}</span> {{ shipment._originFacility.name }}{% else %}—{% endif %}</dd>
+          <dt class="col-sm-5 text-muted fw-normal">Destination</dt><dd class="col-sm-7 mb-0">{% if shipment._destinationFacility %}<span class="font-monospace">{{ shipment._destinationFacility.facilityCode }}</span> {{ shipment._destinationFacility.name }}{% else %}—{% endif %}</dd>
+        </dl>
+      </div>
+    </div>
+
+    <div class="card border-0 shadow-sm mb-4">
+      <div class="card-header bg-white fw-semibold py-2 small"><i class="bi bi-box-seam me-2 text-primary"></i>Operational Metrics</div>
+      <div class="card-body small">
+        <dl class="row mb-0">
+          <dt class="col-sm-5 text-muted fw-normal">Declared Weight</dt><dd class="col-sm-7">{{ '%.2f kg'|format(shipment.declaredWeightKg) if shipment.declaredWeightKg is not none else '—' }}</dd>
+          <dt class="col-sm-5 text-muted fw-normal">Declared Volume</dt><dd class="col-sm-7">{{ '%.3f m³'|format(shipment.declaredVolumeM3) if shipment.declaredVolumeM3 is not none else '—' }}</dd>
+          <dt class="col-sm-5 text-muted fw-normal">Declared Parcels</dt><dd class="col-sm-7 mb-0">{{ shipment.declaredParcelCount if shipment.declaredParcelCount is not none else '—' }}</dd>
+        </dl>
+      </div>
+    </div>
+  </div>
+
+  <div class="col-lg-6">
+    <div class="card border-0 shadow-sm mb-4">
+      <div class="card-header bg-white fw-semibold py-2 small"><i class="bi bi-shield-exclamation me-2 text-primary"></i>Transport / Safety Profile</div>
+      <div class="card-body small">
+        <dl class="row mb-0">
+          <dt class="col-sm-6 text-muted fw-normal">Transport Profile Status</dt><dd class="col-sm-6">{{ shipment.transportProfileStatus | replace('_', ' ') | title }}</dd>
+          <dt class="col-sm-6 text-muted fw-normal">ADR</dt><dd class="col-sm-6">{{ 'Yes' if shipment.isAdr else 'No' }}</dd>
+          <dt class="col-sm-6 text-muted fw-normal">Requires Dedicated Vehicle</dt><dd class="col-sm-6">{{ 'Yes' if shipment.requiresDedicatedVehicle else 'No' }}</dd>
+          <dt class="col-sm-6 text-muted fw-normal">Requires Segregation</dt><dd class="col-sm-6">{{ 'Yes' if shipment.requiresSegregation else 'No' }}</dd>
+          <dt class="col-sm-6 text-muted fw-normal">Limited Quantity</dt><dd class="col-sm-6">{{ 'Yes' if shipment.limitedQuantityFlag else 'No' }}</dd>
+          <dt class="col-sm-6 text-muted fw-normal">Excepted Quantity</dt><dd class="col-sm-6 mb-0">{{ 'Yes' if shipment.exceptedQuantityFlag else 'No' }}</dd>
+        </dl>
+      </div>
+    </div>
+
+    <div class="card border-0 shadow-sm mb-4">
+      <div class="card-header bg-white fw-semibold py-2 small"><i class="bi bi-clipboard-pulse me-2 text-primary"></i>ADR Details</div>
+      <div class="card-body small">
+        <dl class="row mb-0">
+          <dt class="col-sm-5 text-muted fw-normal">UN Number</dt><dd class="col-sm-7">{{ shipment.unNumber or '—' }}</dd>
+          <dt class="col-sm-5 text-muted fw-normal">Proper Shipping Name</dt><dd class="col-sm-7">{{ shipment.properShippingName or '—' }}</dd>
+          <dt class="col-sm-5 text-muted fw-normal">ADR Class</dt><dd class="col-sm-7">{{ shipment.adrClass or '—' }}</dd>
+          <dt class="col-sm-5 text-muted fw-normal">Subsidiary Risks</dt><dd class="col-sm-7">{{ (shipment.subsidiaryRiskClasses | join(', ')) if shipment.subsidiaryRiskClasses else '—' }}</dd>
+          <dt class="col-sm-5 text-muted fw-normal">Packing Group</dt><dd class="col-sm-7 mb-0">{{ shipment.packingGroup or '—' }}</dd>
+        </dl>
+      </div>
+    </div>
+
+    <div class="card border-0 shadow-sm">
+      <div class="card-header bg-white fw-semibold py-2 small"><i class="bi bi-clock-history me-2 text-primary"></i>Record Info</div>
+      <div class="card-body small">
+        <dl class="row mb-0">
+          <dt class="col-sm-5 text-muted fw-normal">Created</dt><dd class="col-sm-7">{{ shipment.createdAt.strftime('%Y-%m-%d %H:%M UTC') if shipment.createdAt else '—' }}</dd>
+          <dt class="col-sm-5 text-muted fw-normal">Updated</dt><dd class="col-sm-7 mb-0">{{ shipment.updatedAt.strftime('%Y-%m-%d %H:%M UTC') if shipment.updatedAt else '—' }}</dd>
+        </dl>
+      </div>
+    </div>
+  </div>
+</div>
+
+{% if shipment.specialHandlingNotes %}
+<div class="card border-0 shadow-sm mt-4">
+  <div class="card-header bg-white fw-semibold py-2 small"><i class="bi bi-chat-left-text me-2 text-primary"></i>Special Handling Notes</div>
+  <div class="card-body small">{{ shipment.specialHandlingNotes }}</div>
+</div>
+{% endif %}
+
+{% endblock %}

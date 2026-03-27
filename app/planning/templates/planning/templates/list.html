@@ -1,0 +1,65 @@
+{% extends "base.html" %}
+{% block title %}Plan Run Templates - Middle Mile{% endblock %}
+
+{% block content %}
+<div class="page-header d-flex justify-content-between align-items-center mb-3">
+  <h1 class="h4 mb-0"><i class="bi bi-layout-text-window-reverse me-2 text-primary"></i>Plan Run Templates</h1>
+  <div class="d-flex gap-2">
+    <a href="{{ url_for('planning.cadence_overview') }}" class="btn btn-outline-secondary btn-sm"><i class="bi bi-calendar-event me-1"></i>Cadence</a>
+    <a href="{{ url_for('planning.template_new') }}" class="btn btn-primary btn-sm"><i class="bi bi-plus-lg me-1"></i>New Template</a>
+  </div>
+</div>
+
+{% include '_flash_messages.html' %}
+
+<div class="card border-0 shadow-sm">
+  <div class="table-responsive">
+    <table class="table table-sm align-middle mb-0">
+      <thead class="table-light">
+        <tr>
+          <th>Code</th>
+          <th>Name</th>
+          <th>Scope</th>
+          <th>Cycle Type</th>
+          <th>Run Time</th>
+          <th>Days</th>
+          <th class="text-end">Freeze (min)</th>
+          <th>Status</th>
+          <th class="text-end">Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for t in templates %}
+        <tr>
+          <td class="font-monospace"><a class="text-decoration-none" href="{{ url_for('planning.template_detail', template_id=t._id) }}">{{ t.templateCode }}</a></td>
+          <td>{{ t.name }}</td>
+          <td>
+            {{ t.scopeType }}
+            {% if t._scopeFacility %}
+              <div class="small text-muted"><span class="font-monospace">{{ t._scopeFacility.facilityCode }}</span> {{ t._scopeFacility.name }}</div>
+            {% endif %}
+          </td>
+          <td>{{ t.cycleType }}</td>
+          <td class="font-monospace">{{ t.runTime }}</td>
+          <td class="small">{{ (t.dayOfWeekMask or []) | join(',') }}</td>
+          <td class="text-end">{{ t.freezeMinutesBeforeDeparture or 0 }}</td>
+          <td>
+            {% if t.isActive %}
+              <span class="badge bg-success">ACTIVE</span>
+            {% else %}
+              <span class="badge bg-secondary">INACTIVE</span>
+            {% endif %}
+          </td>
+          <td class="text-end">
+            <a href="{{ url_for('planning.template_detail', template_id=t._id) }}" class="btn btn-sm btn-outline-secondary"><i class="bi bi-eye"></i></a>
+            <a href="{{ url_for('planning.template_edit', template_id=t._id) }}" class="btn btn-sm btn-outline-primary"><i class="bi bi-pencil"></i></a>
+          </td>
+        </tr>
+        {% else %}
+        <tr><td colspan="9" class="text-center text-muted py-4">No templates yet.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

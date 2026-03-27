@@ -6,9 +6,15 @@
 {# ── Status badge colours ── #}
 {% set status_color = {
     'DRAFT':       'secondary',
+  'GENERATED':   'primary',
     'IN_PROGRESS': 'primary',
+  'UNDER_REVIEW': 'warning',
     'APPROVED':    'success',
+  'PARTIALLY_RELEASED': 'info',
+  'RELEASED': 'info',
     'PUBLISHED':   'info',
+  'FROZEN': 'dark',
+  'CLOSED': 'secondary',
     'CANCELLED':   'danger',
 } %}
 
@@ -16,9 +22,17 @@
   <h1 class="h4 mb-0">
     <i class="bi bi-calendar3 me-2 text-primary"></i>Planning Cycles
   </h1>
-  <a href="{{ url_for('planning.cycle_new') }}" class="btn btn-primary btn-sm">
-    <i class="bi bi-plus-lg me-1"></i>New Cycle
-  </a>
+  <div class="d-flex gap-2">
+    <a href="{{ url_for('planning.cadence_overview') }}" class="btn btn-outline-secondary btn-sm">
+      <i class="bi bi-calendar-event me-1"></i>Cadence
+    </a>
+    <a href="{{ url_for('planning.template_list') }}" class="btn btn-outline-info btn-sm">
+      <i class="bi bi-layout-text-window-reverse me-1"></i>Templates
+    </a>
+    <a href="{{ url_for('planning.cycle_new') }}" class="btn btn-primary btn-sm">
+      <i class="bi bi-plus-lg me-1"></i>New Cycle
+    </a>
+  </div>
 </div>
 
 {# ── Status filter bar ── #}

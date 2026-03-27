@@ -1,0 +1,109 @@
+{% extends 'base.html' %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-4">
+  <div>
+    <h2 class="h4 mb-1">Vehicle {{ vehicle.vehicleCode }}</h2>
+    <p class="text-muted mb-0">Fleet profile and current planning commitments.</p>
+  </div>
+  <div class="d-flex gap-2">
+    <a class="btn btn-outline-secondary" href="{{ url_for('vehicles.vehicle_list') }}">Back</a>
+    <a class="btn btn-primary" href="{{ url_for('vehicles.vehicle_edit', vehicle_id=vehicle._id) }}">Edit</a>
+  </div>
+</div>
+
+<div class="row g-3 mb-4">
+  <div class="col-md-3"><div class="card border-0 shadow-sm h-100"><div class="card-body"><div class="text-muted small">Status</div><div class="mt-2">{% if vehicle._isOperationallyAvailable %}<span class="badge bg-success">AVAILABLE</span>{% else %}<span class="badge bg-secondary">{{ vehicle.status }}</span>{% endif %}</div></div></div></div>
+  <div class="col-md-3"><div class="card border-0 shadow-sm h-100"><div class="card-body"><div class="text-muted small">Type</div><div class="fw-semibold mt-1">{{ vehicle.vehicleType }}</div><div class="small text-muted">{{ vehicle.ownershipType }}</div></div></div></div>
+  <div class="col-md-3"><div class="card border-0 shadow-sm h-100"><div class="card-body"><div class="text-muted small">Home Facility</div><div class="fw-semibold mt-1">{{ vehicle._homeFacility.facilityCode if vehicle._homeFacility else '-' }}</div></div></div></div>
+  <div class="col-md-3"><div class="card border-0 shadow-sm h-100"><div class="card-body"><div class="text-muted small">Current Facility</div><div class="fw-semibold mt-1">{{ vehicle._currentFacility.facilityCode if vehicle._currentFacility else '-' }}</div></div></div></div>
+</div>
+
+<div class="row g-3">
+  <div class="col-lg-6">
+    <div class="card border-0 shadow-sm h-100">
+      <div class="card-header bg-white"><h3 class="h6 mb-0">Vehicle Profile</h3></div>
+      <div class="card-body">
+        <dl class="row mb-0">
+          <dt class="col-sm-5">Plate Number</dt><dd class="col-sm-7">{{ vehicle.plateNumber or '-' }}</dd>
+          <dt class="col-sm-5">Capacity Weight</dt><dd class="col-sm-7">{{ vehicle.capacityWeightKg or '-' }} kg</dd>
+          <dt class="col-sm-5">Capacity Volume</dt><dd class="col-sm-7">{{ vehicle.capacityVolumeM3 or '-' }} m3</dd>
+          <dt class="col-sm-5">Capacity Load Units</dt><dd class="col-sm-7">{{ vehicle.capacityLoadUnits or '-' }}</dd>
+          <dt class="col-sm-5">Carrier</dt><dd class="col-sm-7">{{ vehicle.carrierName or '-' }}</dd>
+          <dt class="col-sm-5">Capabilities</dt>
+          <dd class="col-sm-7">
+            {% if vehicle.supportsLinehaul %}<span class="badge text-bg-light border">Linehaul</span>{% endif %}
+            {% if vehicle.supportsFeeder %}<span class="badge text-bg-light border">Feeder</span>{% endif %}
+            {% if vehicle.adrCertified %}<span class="badge text-bg-light border">ADR</span>{% endif %}
+          </dd>
+          <dt class="col-sm-5">ADR Classes</dt><dd class="col-sm-7">{{ (vehicle.allowedAdrClasses or [])|join(', ') or '-' }}</dd>
+          <dt class="col-sm-5">Notes</dt><dd class="col-sm-7">{{ vehicle.notes or '-' }}</dd>
+        </dl>
+      </div>
+    </div>
+  </div>
+
+  <div class="col-lg-6">
+    <div class="card border-0 shadow-sm h-100">
+      <div class="card-header bg-white"><h3 class="h6 mb-0">Active Reservation</h3></div>
+      <div class="card-body">
+        {% set res = vehicle._activeReservation %}
+        {% if res %}
+          <p class="mb-2">
+            {% if res.reservationStatus == 'CONFIRMED' %}
+              <span class="badge bg-success">CONFIRMED</span>
+            {% elif res.reservationStatus == 'RESERVED' %}
+              <span class="badge bg-primary">RESERVED</span>
+            {% else %}
+              <span class="badge bg-danger">CONFLICT</span>
+            {% endif %}
+            <span class="small text-muted">{{ res.reservationCode }}</span>
+          </p>
+          {% if res._trip %}
+            <p class="mb-2">Trip: <a href="{{ url_for('dispatch.trip_detail', trip_id=res._trip._id) }}">{{ res._trip.tripCode }}</a></p>
+            <p class="mb-0 small text-muted">Trip status {{ res._trip.status }} / Handoff {{ res._trip.opsHandoffStatus or 'NOT_READY' }}</p>
+          {% endif %}
+          {% if res.notes %}
+            <hr>
+            <div class="small">{{ res.notes }}</div>
+          {% endif %}
+        {% else %}
+          <p class="text-muted mb-0">No active reservation exists for this vehicle.</p>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="card border-0 shadow-sm mt-4">
+  <div class="card-header bg-white"><h3 class="h6 mb-0">Recent Linked Trips</h3></div>
+  <div class="table-responsive">
+    <table class="table table-sm align-middle mb-0">
+      <thead class="table-light">
+        <tr>
+          <th>Trip</th>
+          <th>Status</th>
+          <th>Route</th>
+          <th>Departure</th>
+          <th></th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for trip in linked_trips %}
+        <tr>
+          <td>{{ trip.tripCode }}</td>
+          <td>
+            <span class="badge bg-light text-dark border">{{ trip.status }}</span>
+            {% if trip.liveExecutionStatus %}<span class="badge bg-info-subtle text-info-emphasis">{{ trip.liveExecutionStatus }}</span>{% endif %}
+          </td>
+          <td>{{ trip._originFacility.facilityCode if trip._originFacility else '-' }} -> {{ trip._destinationFacility.facilityCode if trip._destinationFacility else '-' }}</td>
+          <td class="small">{{ trip.plannedDepartureAt or '-' }}</td>
+          <td class="text-end"><a class="btn btn-sm btn-outline-primary" href="{{ url_for('dispatch.trip_detail', trip_id=trip._id) }}">Open</a></td>
+        </tr>
+        {% else %}
+        <tr><td colspan="5" class="text-center text-muted py-3">No linked trips found.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

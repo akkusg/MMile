@@ -2,6 +2,7 @@ from flask import Blueprint, render_template, request, redirect, url_for, flash
 
 from . import services as network_svc
 from . import lane_services as lane_svc
+from app.economics import services as economics_svc
 from app.common.validators import ValidationError
 from app.common.enums import FacilityType, LaneType, SorterScanningMode
 
@@ -74,7 +75,16 @@ def facility_detail(facility_id):
     if facility is None:
         flash("Facility not found.", "warning")
         return redirect(url_for("network.facility_list"))
-    return render_template("network/facilities/detail.html", facility=facility)
+    from app.recovery_actions import services as recovery_svc
+
+    recovery_actions = recovery_svc.list_recovery_actions(
+        facility_id=facility_id,
+        open_only=True,
+        sort_by="updatedAt",
+        sort_dir="desc",
+        limit=8,
+    )
+    return render_template("network/facilities/detail.html", facility=facility, recovery_actions=recovery_actions)
 
 
 # ──────────────────────────────────────────────────────────────
@@ -170,7 +180,25 @@ def lane_detail(lane_id):
     if lane is None:
         flash("Lane not found.", "warning")
         return redirect(url_for("network.lane_list"))
-    return render_template("network/lanes/detail.html", lane=lane)
+    from app.planning import services as planning_svc
+    from app.recovery_actions import services as recovery_svc
+
+    lane_feedback_hints = planning_svc.get_lane_feedback_hints(lane_id)
+    lane_economics = economics_svc.build_lane_economics_snapshot(lane_id)
+    recovery_actions = recovery_svc.list_recovery_actions(
+        lane_id=lane_id,
+        open_only=True,
+        sort_by="updatedAt",
+        sort_dir="desc",
+        limit=8,
+    )
+    return render_template(
+        "network/lanes/detail.html",
+        lane=lane,
+        lane_feedback_hints=lane_feedback_hints,
+        lane_economics=lane_economics,
+        recovery_actions=recovery_actions,
+    )
 
 
 # ──────────────────────────────────────────────────────────────

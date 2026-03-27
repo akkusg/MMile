@@ -15,7 +15,9 @@ from app.common.enums import (
 	LoadUnitStatus,
 	LoadUnitType,
 	LiveExecutionStatus,
+	TripPlanStatus,
 	TripState,
+	VehicleStatus,
 )
 from app.common.utils import utcnow
 from app.common.validators import ValidationError, require_fields
@@ -39,11 +41,310 @@ TRIP_TRANSITIONS: dict[str, set[str]] = {
 }
 
 
+ACTIVE_RESERVATION_STATUSES = {"RESERVED", "CONFIRMED", "CONFLICT"}
+RESERVATION_STATUS_VALUES = {"RESERVED", "CONFIRMED", "RELEASED", "CANCELLED", "CONFLICT"}
+OPS_HANDOFF_STATUS_VALUES = {"NOT_READY", "READY_FOR_OPS", "HANDED_OVER"}
+
+
+def attach_trip_vehicle_context(trips: list[dict]) -> None:
+	if not trips:
+		return
+
+	db = get_db()
+	trip_ids = [t.get("_id") for t in trips if t.get("_id")]
+	if not trip_ids:
+		return
+
+	reservations = list(
+		db.vehicle_reservations.find(
+			{"tripId": {"$in": trip_ids}},
+			{
+				"tripId": 1,
+				"vehicleId": 1,
+				"reservationCode": 1,
+				"reservationStatus": 1,
+				"notes": 1,
+				"updatedAt": 1,
+				"releasedAt": 1,
+				"vehicleCode": 1,
+			},
+		)
+	)
+
+	latest_by_trip: dict[ObjectId, dict] = {}
+	for reservation in reservations:
+		trip_id = reservation.get("tripId")
+		if not trip_id:
+			continue
+		existing = latest_by_trip.get(trip_id)
+		if existing is None or (reservation.get("updatedAt") or datetime.min) > (existing.get("updatedAt") or datetime.min):
+			latest_by_trip[trip_id] = reservation
+
+	vehicle_ids = {r.get("vehicleId") for r in latest_by_trip.values() if r.get("vehicleId")}
+	vehicle_map = {
+		v["_id"]: v
+		for v in db.vehicles.find(
+			{"_id": {"$in": list(vehicle_ids)}},
+			{"vehicleCode": 1, "vehicleType": 1, "status": 1, "isActive": 1},
+		)
+	} if vehicle_ids else {}
+
+	for trip in trips:
+		reservation = latest_by_trip.get(trip.get("_id"))
+		if reservation:
+			reservation["_vehicle"] = vehicle_map.get(reservation.get("vehicleId"))
+		trip["_vehicleReservation"] = reservation
+		trip["_vehicleCommitmentState"] = _derive_vehicle_commitment_state(trip, reservation)
+
+
+def get_trip_vehicle_context(trip_id: str) -> dict:
+	trip = get_trip(trip_id)
+	if trip is None:
+		raise ValidationError("Trip not found.")
+	attach_trip_vehicle_context([trip])
+	return {
+		"trip": trip,
+		"reservation": trip.get("_vehicleReservation"),
+		"commitmentState": trip.get("_vehicleCommitmentState"),
+	}
+
+
+def reserve_trip_vehicle(trip_id: str, vehicle_id: str | None = None, use_suggested: bool = False, notes: str | None = None, user_id=None) -> dict:
+	trip = get_trip(trip_id)
+	if trip is None:
+		raise ValidationError("Trip not found.")
+
+	if trip.get("status") in {TripState.CANCELLED.value, TripState.COMPLETED.value}:
+		raise ValidationError("Cannot reserve vehicle for cancelled or completed trip.")
+
+	selected_vehicle = _resolve_vehicle_for_reservation(trip, vehicle_id=vehicle_id, use_suggested=use_suggested)
+	_suitability = _validate_vehicle_suitability_for_trip(trip, selected_vehicle)
+
+	db = get_db()
+	trip_oid = trip["_id"]
+	vehicle_oid = selected_vehicle["_id"]
+
+	conflict = db.vehicle_reservations.find_one(
+		{
+			"vehicleId": vehicle_oid,
+			"reservationStatus": {"$in": ["RESERVED", "CONFIRMED"]},
+			"tripId": {"$ne": trip_oid},
+		},
+		sort=[("updatedAt", -1)],
+	)
+
+	now = utcnow()
+	if conflict:
+		conflict_trip = get_trip(str(conflict.get("tripId"))) if conflict.get("tripId") else None
+		conflict_msg = (
+			f"Vehicle {selected_vehicle.get('vehicleCode')} is already reserved for "
+			f"{(conflict_trip or {}).get('tripCode') or str(conflict.get('tripId'))}."
+		)
+		reservation = _upsert_vehicle_reservation(
+			trip=trip,
+			vehicle=selected_vehicle,
+			status="CONFLICT",
+			notes=_merge_notes(notes, conflict_msg),
+			user_id=user_id,
+			now=now,
+		)
+		_update_trip_vehicle_fields(
+			trip,
+			reservation=reservation,
+			commitment_state="CONFLICT",
+			now=now,
+		)
+		log_audit(
+			action="trip.vehicle_reservation_conflict",
+			entity_type="Trip",
+			entity_id=trip_id,
+			user_id=user_id,
+			details={
+				"tripCode": trip.get("tripCode"),
+				"vehicleCode": selected_vehicle.get("vehicleCode"),
+				"conflictTripId": str(conflict.get("tripId")) if conflict.get("tripId") else None,
+				"reason": conflict_msg,
+			},
+		)
+		raise ValidationError(conflict_msg)
+
+	reservation = _upsert_vehicle_reservation(
+		trip=trip,
+		vehicle=selected_vehicle,
+		status="RESERVED",
+		notes=notes,
+		user_id=user_id,
+		now=now,
+	)
+	_update_trip_vehicle_fields(
+		trip,
+		reservation=reservation,
+		commitment_state="RESERVED",
+		now=now,
+	)
+
+	log_audit(
+		action="trip.vehicle_reserved",
+		entity_type="Trip",
+		entity_id=trip_id,
+		user_id=user_id,
+		details={
+			"tripCode": trip.get("tripCode"),
+			"vehicleCode": selected_vehicle.get("vehicleCode"),
+			"reservationStatus": "RESERVED",
+		},
+	)
+
+	return {"reservationStatus": "RESERVED", "vehicleCode": selected_vehicle.get("vehicleCode")}
+
+
+def confirm_trip_vehicle_reservation(trip_id: str, notes: str | None = None, user_id=None) -> dict:
+	trip = get_trip(trip_id)
+	if trip is None:
+		raise ValidationError("Trip not found.")
+
+	db = get_db()
+	reservation = db.vehicle_reservations.find_one(
+		{"tripId": trip["_id"], "reservationStatus": {"$in": ["RESERVED", "CONFLICT", "CONFIRMED"]}},
+		sort=[("updatedAt", -1)],
+	)
+	if reservation is None:
+		raise ValidationError("No active reservation exists for this trip.")
+	if reservation.get("reservationStatus") == "CONFLICT":
+		raise ValidationError("Cannot confirm while reservation is in CONFLICT state.")
+
+	vehicle = _get_vehicle_by_oid(reservation.get("vehicleId"))
+	if vehicle is None:
+		raise ValidationError("Reserved vehicle no longer exists.")
+	_validate_vehicle_suitability_for_trip(trip, vehicle)
+
+	now = utcnow()
+	db.vehicle_reservations.update_one(
+		{"_id": reservation["_id"]},
+		{"$set": {"reservationStatus": "CONFIRMED", "notes": _merge_notes(notes, reservation.get("notes")), "updatedAt": now}},
+	)
+
+	updates = {
+		"assignedVehicleCode": vehicle.get("vehicleCode"),
+		"vehicleReservationStatus": "CONFIRMED",
+		"vehicleCommitmentState": "CONFIRMED",
+		"updatedAt": now,
+	}
+	db.trips.update_one({"_id": trip["_id"]}, {"$set": updates})
+
+	log_audit(
+		action="trip.vehicle_reservation_confirmed",
+		entity_type="Trip",
+		entity_id=trip_id,
+		user_id=user_id,
+		details={
+			"tripCode": trip.get("tripCode"),
+			"vehicleCode": vehicle.get("vehicleCode"),
+			"reservationStatus": "CONFIRMED",
+		},
+	)
+
+	return {"reservationStatus": "CONFIRMED", "vehicleCode": vehicle.get("vehicleCode")}
+
+
+def release_trip_vehicle_reservation(trip_id: str, notes: str | None = None, cancelled: bool = False, user_id=None) -> dict:
+	trip = get_trip(trip_id)
+	if trip is None:
+		raise ValidationError("Trip not found.")
+
+	db = get_db()
+	reservation = db.vehicle_reservations.find_one(
+		{"tripId": trip["_id"], "reservationStatus": {"$in": list(ACTIVE_RESERVATION_STATUSES)}},
+		sort=[("updatedAt", -1)],
+	)
+	if reservation is None:
+		raise ValidationError("No active reservation exists for this trip.")
+
+	new_status = "CANCELLED" if cancelled else "RELEASED"
+	now = utcnow()
+	db.vehicle_reservations.update_one(
+		{"_id": reservation["_id"]},
+		{"$set": {"reservationStatus": new_status, "releasedAt": now, "notes": _merge_notes(notes, reservation.get("notes")), "updatedAt": now}},
+	)
+
+	db.trips.update_one(
+		{"_id": trip["_id"]},
+		{
+			"$set": {
+				"vehicleReservationStatus": new_status,
+				"vehicleCommitmentState": _derive_vehicle_commitment_state(trip, None),
+				"updatedAt": now,
+			},
+			"$unset": {
+				"vehicleReservationId": "",
+				"reservedVehicleId": "",
+				"reservedVehicleCode": "",
+			},
+		},
+	)
+
+	log_audit(
+		action="trip.vehicle_reservation_released",
+		entity_type="Trip",
+		entity_id=trip_id,
+		user_id=user_id,
+		details={"tripCode": trip.get("tripCode"), "reservationStatus": new_status},
+	)
+
+	return {"reservationStatus": new_status}
+
+
+def set_trip_ops_handoff_status(trip_id: str, handoff_status: str, notes: str | None = None, allow_blocked_override: bool = False, user_id=None) -> None:
+	trip = get_trip(trip_id)
+	if trip is None:
+		raise ValidationError("Trip not found.")
+
+	target = (handoff_status or "").strip().upper()
+	if target not in OPS_HANDOFF_STATUS_VALUES:
+		raise ValidationError("Invalid ops handoff status.")
+
+	attach_trip_vehicle_context([trip])
+	commitment = trip.get("_vehicleCommitmentState")
+	compatibility_status = _trip_compatibility_status(trip)
+
+	if target in {"READY_FOR_OPS", "HANDED_OVER"}:
+		if compatibility_status == "BLOCKED" and not allow_blocked_override:
+			raise ValidationError("Blocked compatibility trips cannot be marked ready for ops handoff.")
+		if commitment in {"NO_VEHICLE", "SUGGESTED", "CONFLICT"}:
+			raise ValidationError("Trip requires a valid reserved or confirmed vehicle before ops handoff.")
+
+	now = utcnow()
+	db = get_db()
+	db.trips.update_one(
+		{"_id": trip["_id"]},
+		{"$set": {
+			"opsHandoffStatus": target,
+			"opsHandoffNotes": _str_or_none(notes),
+			"opsHandoffAt": now,
+			"updatedAt": now,
+		}},
+	)
+
+	log_audit(
+		action="trip.ops_handoff_status_updated",
+		entity_type="Trip",
+		entity_id=trip_id,
+		user_id=user_id,
+		details={
+			"tripCode": trip.get("tripCode"),
+			"toStatus": target,
+			"allowBlockedOverride": bool(allow_blocked_override),
+			"notes": _str_or_none(notes),
+		},
+	)
+
+
 def list_trips() -> list:
 	db = get_db()
 	_ensure_trip_indexes(db)
 	trips = list(db.trips.find({}).sort("plannedDepartureAt", 1))
 	_attach_refs(trips)
+	attach_trip_vehicle_context(trips)
 	return trips
 
 
@@ -85,6 +386,7 @@ def list_trips_for_board(
 
 	trips = list(db.trips.find(query).sort(sort_field, direction))
 	_attach_refs(trips)
+	attach_trip_vehicle_context(trips)
 	return trips
 
 
@@ -98,6 +400,7 @@ def get_trip(trip_id: str) -> dict | None:
 	trip = db.trips.find_one({"_id": oid})
 	if trip:
 		_attach_refs([trip])
+		attach_trip_vehicle_context([trip])
 	return trip
 
 
@@ -133,6 +436,7 @@ def get_trips_by_trip_plan_ids(trip_plan_ids: list[str]) -> dict[str, dict]:
 		return {}
 	trips = list(db.trips.find({"tripPlanId": {"$in": oids}}))
 	_attach_refs(trips)
+	attach_trip_vehicle_context(trips)
 	return {str(t["tripPlanId"]): t for t in trips}
 
 
@@ -140,6 +444,9 @@ def build_prefill_from_trip_plan(trip_plan_id: str) -> tuple[dict, dict]:
 	plan = tp_svc.get_trip_plan(trip_plan_id)
 	if plan is None:
 		raise ValidationError("Trip plan not found.")
+
+	if str(plan.get("status") or "") != TripPlanStatus.APPROVED.value:
+		raise ValidationError("Trip proposal must be approved before conversion to a Trip.")
 
 	if get_trip_by_trip_plan_id(trip_plan_id):
 		raise ValidationError("A trip has already been created for this trip plan.")
@@ -163,6 +470,9 @@ def create_trip_from_trip_plan(data: dict, user_id=None) -> str:
 	plan = tp_svc.get_trip_plan(data["tripPlanId"])
 	if plan is None:
 		raise ValidationError("Trip plan not found.")
+
+	if str(plan.get("status") or "") != TripPlanStatus.APPROVED.value:
+		raise ValidationError("Trip proposal must be approved before conversion to a Trip.")
 
 	if get_trip_by_trip_plan_id(data["tripPlanId"]):
 		raise ValidationError("A trip has already been created for this trip plan.")
@@ -210,6 +520,17 @@ def create_trip_from_trip_plan(data: dict, user_id=None) -> str:
 		"actualLoadUnits": None,
 		"plannedParcelCount": plan.get("plannedParcelCount"),
 		"actualParcelCount": None,
+		"suggestedVehicleId": plan.get("suggestedVehicleId"),
+		"suggestedVehicleCode": plan.get("suggestedVehicleCode"),
+		"suggestedVehicleType": plan.get("suggestedVehicleType"),
+		"compatibilityStatus": plan.get("compatibilityStatus") or "ALLOWED",
+		"compatibilityMessage": plan.get("compatibilityMessage"),
+		"dedicatedVehicleRequiredFlag": bool(plan.get("dedicatedVehicleRequiredFlag")),
+		"adrPresentFlag": bool(plan.get("adrPresentFlag")),
+		"planningWarnings": list(plan.get("planningWarnings") or []),
+		"approvedAt": plan.get("approvedAt"),
+		"approvedBy": plan.get("approvedBy"),
+		"opsHandoffStatus": "NOT_READY",
 		"dispatchOverrideReason": None,
 		"lateDepartureReason": None,
 		"createdAt": now,
@@ -1038,6 +1359,182 @@ def _validate_and_normalize_load_unit_item_data(load_unit_id: str, data: dict, e
 	}
 
 
+def _resolve_vehicle_for_reservation(trip: dict, vehicle_id: str | None = None, use_suggested: bool = False) -> dict:
+	db = get_db()
+
+	resolved_id = None
+	if vehicle_id:
+		try:
+			resolved_id = ObjectId(str(vehicle_id))
+		except (InvalidId, TypeError):
+			raise ValidationError("Invalid vehicle id.")
+	elif use_suggested:
+		suggested = trip.get("suggestedVehicleId")
+		if not suggested and trip.get("_tripPlan"):
+			suggested = trip["_tripPlan"].get("suggestedVehicleId")
+		if suggested:
+			resolved_id = suggested
+
+	if not resolved_id:
+		raise ValidationError("No vehicle selected. Provide a vehicle or reserve suggested vehicle.")
+
+	vehicle = db.vehicles.find_one({"_id": resolved_id})
+	if vehicle is None:
+		raise ValidationError("Vehicle not found.")
+	return vehicle
+
+
+def _validate_vehicle_suitability_for_trip(trip: dict, vehicle: dict) -> None:
+	if not bool(vehicle.get("isActive")):
+		raise ValidationError("Vehicle is inactive.")
+
+	vehicle_status = str(vehicle.get("status") or "").upper()
+	if vehicle_status in {
+		VehicleStatus.MAINTENANCE.value,
+		VehicleStatus.BLOCKED.value,
+		VehicleStatus.RETIRED.value,
+	}:
+		raise ValidationError(f"Vehicle status {vehicle_status} is not reservable.")
+
+	if vehicle_status not in {VehicleStatus.AVAILABLE.value, VehicleStatus.ASSIGNED.value}:
+		raise ValidationError(f"Vehicle status {vehicle_status} is not available for reservation.")
+
+	trip_origin = trip.get("originFacilityId")
+	if trip_origin and vehicle.get("currentFacilityId") and vehicle.get("currentFacilityId") != trip_origin:
+		raise ValidationError("Vehicle is not currently at trip origin facility.")
+
+	lane = trip.get("_lane")
+	lane_type = str((lane or {}).get("laneType") or "").upper()
+	if lane_type == "LINEHAUL" and not bool(vehicle.get("supportsLinehaul")):
+		raise ValidationError("Vehicle is not suitable for linehaul lane.")
+	if lane_type == "FEEDER" and not bool(vehicle.get("supportsFeeder")):
+		raise ValidationError("Vehicle is not suitable for feeder lane.")
+
+	if bool(_trip_adr_flag(trip)) and not bool(vehicle.get("adrCertified")):
+		raise ValidationError("ADR-capable vehicle is required for this trip.")
+
+
+def _trip_adr_flag(trip: dict) -> bool:
+	if trip.get("adrPresentFlag") is not None:
+		return bool(trip.get("adrPresentFlag"))
+	if trip.get("_tripPlan"):
+		return bool(trip["_tripPlan"].get("adrPresentFlag"))
+	return False
+
+
+def _trip_compatibility_status(trip: dict) -> str:
+	status = trip.get("compatibilityStatus")
+	if status:
+		return str(status).upper()
+	if trip.get("_tripPlan"):
+		return str(trip["_tripPlan"].get("compatibilityStatus") or "ALLOWED").upper()
+	return "ALLOWED"
+
+
+def _upsert_vehicle_reservation(trip: dict, vehicle: dict, status: str, notes: str | None, user_id=None, now: datetime | None = None) -> dict:
+	now = now or utcnow()
+	db = get_db()
+
+	reservation = db.vehicle_reservations.find_one({"tripId": trip["_id"]})
+	if reservation is None:
+		code = f"VR-{trip.get('tripCode', 'TRIP')}-{now.strftime('%Y%m%d%H%M%S')}"
+		doc = {
+			"reservationCode": code[:48],
+			"tripId": trip["_id"],
+			"vehicleId": vehicle["_id"],
+			"vehicleCode": vehicle.get("vehicleCode"),
+			"reservationStatus": status,
+			"reservedBy": user_id,
+			"reservedAt": now,
+			"releasedAt": None,
+			"notes": _str_or_none(notes),
+			"createdAt": now,
+			"updatedAt": now,
+		}
+		result = db.vehicle_reservations.insert_one(doc)
+		doc["_id"] = result.inserted_id
+		return doc
+
+	db.vehicle_reservations.update_one(
+		{"_id": reservation["_id"]},
+		{"$set": {
+			"vehicleId": vehicle["_id"],
+			"vehicleCode": vehicle.get("vehicleCode"),
+			"reservationStatus": status,
+			"reservedBy": user_id,
+			"reservedAt": now,
+			"releasedAt": None,
+			"notes": _str_or_none(_merge_notes(notes, reservation.get("notes"))),
+			"updatedAt": now,
+		}},
+	)
+	reservation.update({
+		"vehicleId": vehicle["_id"],
+		"vehicleCode": vehicle.get("vehicleCode"),
+		"reservationStatus": status,
+		"reservedBy": user_id,
+		"reservedAt": now,
+		"releasedAt": None,
+		"notes": _str_or_none(_merge_notes(notes, reservation.get("notes"))),
+		"updatedAt": now,
+	})
+	return reservation
+
+
+def _update_trip_vehicle_fields(trip: dict, reservation: dict, commitment_state: str, now: datetime | None = None) -> None:
+	now = now or utcnow()
+	db = get_db()
+	db.trips.update_one(
+		{"_id": trip["_id"]},
+		{"$set": {
+			"vehicleReservationId": reservation.get("_id"),
+			"vehicleReservationStatus": reservation.get("reservationStatus"),
+			"reservedVehicleId": reservation.get("vehicleId"),
+			"reservedVehicleCode": reservation.get("vehicleCode"),
+			"vehicleCommitmentState": commitment_state,
+			"updatedAt": now,
+		}},
+	)
+
+
+def _derive_vehicle_commitment_state(trip: dict, reservation: dict | None) -> str:
+	if reservation:
+		res_status = str(reservation.get("reservationStatus") or "").upper()
+		if res_status == "CONFIRMED":
+			return "CONFIRMED"
+		if res_status == "RESERVED":
+			return "RESERVED"
+		if res_status == "CONFLICT":
+			return "CONFLICT"
+
+	if trip.get("assignedVehicleCode"):
+		return "CONFIRMED"
+
+	if trip.get("suggestedVehicleCode"):
+		return "SUGGESTED"
+	if trip.get("_tripPlan") and trip["_tripPlan"].get("suggestedVehicleCode"):
+		return "SUGGESTED"
+
+	return "NO_VEHICLE"
+
+
+def _merge_notes(first: str | None, second: str | None) -> str | None:
+	a = (first or "").strip()
+	b = (second or "").strip()
+	if a and b:
+		if a == b:
+			return a
+		return f"{a} | {b}"
+	return a or b or None
+
+
+def _get_vehicle_by_oid(vehicle_oid) -> dict | None:
+	if not vehicle_oid:
+		return None
+	db = get_db()
+	return db.vehicles.find_one({"_id": vehicle_oid})
+
+
 def _attach_refs(trips: list) -> None:
 	if not trips:
 		return
@@ -1121,6 +1618,8 @@ def _ensure_trip_indexes(db):
 	db.trips.create_index("tripCode", unique=True, name="ux_trip_code")
 	db.trips.create_index("tripPlanId", unique=True, name="ux_trip_plan_id")
 	db.trips.create_index("plannedDepartureAt", name="ix_trip_planned_departure")
+	db.trips.create_index("opsHandoffStatus", name="ix_trip_ops_handoff_status")
+	db.trips.create_index("vehicleReservationStatus", name="ix_trip_vehicle_reservation_status")
 
 	db.load_units.create_index("loadUnitCode", unique=True, name="ux_load_unit_code")
 	db.load_units.create_index("tripId", name="ix_load_unit_trip_id")
@@ -1143,3 +1642,9 @@ def _ensure_trip_indexes(db):
 		unique=True,
 		name="ux_load_unit_item_membership",
 	)
+
+	db.vehicle_reservations.create_index("reservationCode", unique=True, name="ux_vehicle_reservation_code")
+	db.vehicle_reservations.create_index("tripId", unique=True, name="ux_vehicle_reservation_trip_id")
+	db.vehicle_reservations.create_index("vehicleId", name="ix_vehicle_reservation_vehicle_id")
+	db.vehicle_reservations.create_index("reservationStatus", name="ix_vehicle_reservation_status")
+	db.vehicle_reservations.create_index("updatedAt", name="ix_vehicle_reservation_updated_at")

@@ -98,11 +98,17 @@ class PlanningCycleType(str, Enum):
 
 
 class PlanningCycleStatus(str, Enum):
-    DRAFT       = "DRAFT"
-    IN_PROGRESS = "IN_PROGRESS"
-    APPROVED    = "APPROVED"
-    PUBLISHED   = "PUBLISHED"
-    CANCELLED   = "CANCELLED"
+    DRAFT             = "DRAFT"
+    GENERATED         = "GENERATED"
+    IN_PROGRESS       = "IN_PROGRESS"
+    UNDER_REVIEW      = "UNDER_REVIEW"
+    APPROVED          = "APPROVED"
+    PARTIALLY_RELEASED = "PARTIALLY_RELEASED"
+    RELEASED          = "RELEASED"
+    PUBLISHED         = "PUBLISHED"
+    FROZEN            = "FROZEN"
+    CLOSED            = "CLOSED"
+    CANCELLED         = "CANCELLED"
 
 
 class TripPlanStatus(str, Enum):
@@ -110,6 +116,8 @@ class TripPlanStatus(str, Enum):
     SYSTEM_PROPOSED  = "SYSTEM_PROPOSED"
     PLANNER_ADJUSTED = "PLANNER_ADJUSTED"
     APPROVED         = "APPROVED"
+    REJECTED         = "REJECTED"
+    CONVERTED        = "CONVERTED"
     PUBLISHED        = "PUBLISHED"
     CANCELLED        = "CANCELLED"
 
@@ -322,3 +330,46 @@ class OverflowBinStatus(str, Enum):
     ACTIVE   = "ACTIVE"
     BLOCKED  = "BLOCKED"
     INACTIVE = "INACTIVE"
+
+
+class ShipmentPackingGroup(str, Enum):
+    I = "I"
+    II = "II"
+    III = "III"
+
+
+class ShipmentServicePriority(str, Enum):
+    PREMIUM = "PREMIUM"
+    STANDARD = "STANDARD"
+    ECONOMY = "ECONOMY"
+
+
+class ShipmentTransportProfileStatus(str, Enum):
+    NORMAL = "NORMAL"
+    ADR = "ADR"
+    RESTRICTED = "RESTRICTED"
+    DEDICATED_HANDLING = "DEDICATED_HANDLING"
+
+
+class VehicleType(str, Enum):
+    VAN = "VAN"
+    RIGID_18T = "RIGID_18T"
+    SEMI_40T = "SEMI_40T"
+    FEEDER_TRUCK = "FEEDER_TRUCK"
+    TRACTOR = "TRACTOR"
+    TRAILER = "TRAILER"
+
+
+class VehicleStatus(str, Enum):
+    AVAILABLE = "AVAILABLE"
+    ASSIGNED = "ASSIGNED"
+    IN_TRANSIT = "IN_TRANSIT"
+    MAINTENANCE = "MAINTENANCE"
+    BLOCKED = "BLOCKED"
+    RETIRED = "RETIRED"
+
+
+class VehicleOwnershipType(str, Enum):
+    OWNED = "OWNED"
+    LEASED = "LEASED"
+    CARRIER = "CARRIER"

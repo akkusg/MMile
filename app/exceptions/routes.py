@@ -124,10 +124,20 @@ def case_detail(case_id):
     if case is None:
         flash("Exception case not found.", "warning")
         return redirect(url_for("exceptions.index"))
+    from app.recovery_actions import services as recovery_svc
+
+    recovery_actions = recovery_svc.list_recovery_actions(
+        exception_case_id=case_id,
+        open_only=True,
+        sort_by="updatedAt",
+        sort_dir="desc",
+        limit=8,
+    )
     return render_template(
         "exceptions/detail.html",
         case=case,
         statuses=_STATUSES,
+        recovery_actions=recovery_actions,
     )
 
 

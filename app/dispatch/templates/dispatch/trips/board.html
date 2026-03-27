@@ -63,6 +63,18 @@
   <div class="col-md-2">
     <div class="card border-0 shadow-sm h-100"><div class="card-body"><div class="text-muted small">Blocked Readiness</div><div class="fs-4 fw-bold text-danger">{{ summary.blocked_readiness }}</div></div></div>
   </div>
+  <div class="col-md-2">
+    <div class="card border-0 shadow-sm h-100"><div class="card-body"><div class="text-muted small">Reserved</div><div class="fs-4 fw-bold text-primary">{{ summary.reserved_vehicle }}</div></div></div>
+  </div>
+  <div class="col-md-2">
+    <div class="card border-0 shadow-sm h-100"><div class="card-body"><div class="text-muted small">Confirmed</div><div class="fs-4 fw-bold text-success">{{ summary.confirmed_vehicle }}</div></div></div>
+  </div>
+  <div class="col-md-2">
+    <div class="card border-0 shadow-sm h-100"><div class="card-body"><div class="text-muted small">Vehicle Conflict</div><div class="fs-4 fw-bold text-danger">{{ summary.vehicle_conflict }}</div></div></div>
+  </div>
+  <div class="col-md-2">
+    <div class="card border-0 shadow-sm h-100"><div class="card-body"><div class="text-muted small">Ops Ready</div><div class="fs-4 fw-bold text-success">{{ summary.ops_handoff_ready + summary.ops_handed_over }}</div></div></div>
+  </div>
 </div>
 
 <div class="alert alert-light border small py-2 mb-3">
@@ -114,6 +126,24 @@
           </select>
         </div>
         <div class="col-md-2">
+          <label for="vehicleCommitment" class="form-label small">Vehicle Commitment</label>
+          <select id="vehicleCommitment" name="vehicleCommitment" class="form-select form-select-sm">
+            <option value="">All</option>
+            {% for val in vehicle_commitment_values %}
+            <option value="{{ val }}" {% if filters.vehicleCommitment == val %}selected{% endif %}>{{ val | replace('_', ' ') | title }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="col-md-2">
+          <label for="opsHandoffStatus" class="form-label small">Ops Handoff</label>
+          <select id="opsHandoffStatus" name="opsHandoffStatus" class="form-select form-select-sm">
+            <option value="">All</option>
+            {% for val in ops_handoff_values %}
+            <option value="{{ val }}" {% if filters.opsHandoffStatus == val %}selected{% endif %}>{{ val | replace('_', ' ') | title }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="col-md-2">
           <label for="sortBy" class="form-label small">Sort By</label>
           <select id="sortBy" name="sortBy" class="form-select form-select-sm">
             <option value="plannedDepartureAt" {% if sort_by == 'plannedDepartureAt' %}selected{% endif %}>Departure</option>
@@ -160,6 +190,8 @@
           <th>Carrier</th>
           <th>Driver</th>
           <th>Trip Plan</th>
+          <th>Vehicle Commitment</th>
+          <th>Ops Handoff</th>
           <th>Outbound Readiness</th>
           <th>Attention</th>
           <th class="text-end">Actions</th>
@@ -199,6 +231,30 @@
                 {% endif %}
               {% else %}
                 —
+              {% endif %}
+            </td>
+            <td>
+              {% set cs = trip._vehicleCommitmentState or 'NO_VEHICLE' %}
+              {% if cs == 'CONFIRMED' %}
+                <span class="badge bg-success">CONFIRMED</span>
+              {% elif cs == 'RESERVED' %}
+                <span class="badge bg-primary">RESERVED</span>
+              {% elif cs == 'SUGGESTED' %}
+                <span class="badge bg-info-subtle text-info-emphasis">SUGGESTED</span>
+              {% elif cs == 'CONFLICT' %}
+                <span class="badge bg-danger">CONFLICT</span>
+              {% else %}
+                <span class="badge bg-secondary">NO_VEHICLE</span>
+              {% endif %}
+            </td>
+            <td>
+              {% set hs = trip.opsHandoffStatus or 'NOT_READY' %}
+              {% if hs == 'HANDED_OVER' %}
+                <span class="badge bg-success">HANDED_OVER</span>
+              {% elif hs == 'READY_FOR_OPS' %}
+                <span class="badge bg-primary">READY_FOR_OPS</span>
+              {% else %}
+                <span class="badge bg-secondary">NOT_READY</span>
               {% endif %}
             </td>
             <td>

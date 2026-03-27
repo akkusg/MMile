@@ -42,6 +42,192 @@
 
 {% include '_flash_messages.html' %}
 
+<div class="card border-0 shadow-sm mb-4">
+  <div class="card-header bg-white fw-semibold py-2 small d-flex justify-content-between align-items-center">
+    <span><i class="bi bi-life-preserver me-2 text-primary"></i>Recovery Actions</span>
+    <a class="btn btn-sm btn-outline-warning" href="{{ url_for('recovery_actions.new_action', source='TRIP_DETAIL', tripId=trip._id, facilityId=trip.originFacilityId, laneId=trip.laneId, planningCycleId=cycle._id if cycle else '', riskLevel='HIGH', actionType='HOLD_DELAY', priority='HIGH', title='Trip recovery for ' ~ trip.tripCode) }}">Create Recovery Action</a>
+  </div>
+  {% if recovery_actions %}
+  <div class="table-responsive">
+    <table class="table table-sm align-middle mb-0">
+      <thead class="table-light">
+        <tr>
+          <th>Action</th>
+          <th>Type</th>
+          <th>Priority</th>
+          <th>Status</th>
+          <th class="text-end">Open</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for action in recovery_actions %}
+        <tr>
+          <td><a class="font-monospace text-decoration-none" href="{{ url_for('recovery_actions.detail', action_id=action._id) }}">{{ action.recoveryActionCode }}</a><div class="small text-muted">{{ action.title }}</div></td>
+          <td><span class="badge bg-light text-dark border">{{ action.actionType }}</span></td>
+          <td><span class="badge {% if action.priority == 'CRITICAL' %}bg-danger{% elif action.priority == 'HIGH' %}bg-warning text-dark{% elif action.priority == 'MEDIUM' %}bg-info text-dark{% else %}bg-secondary{% endif %}">{{ action.priority }}</span></td>
+          <td><span class="badge bg-light text-dark border">{{ action.status }}</span></td>
+          <td class="text-end">{% if action.status in ['TRIAGED','APPROVED','IN_PROGRESS','BLOCKED','MONITORING'] %}<span class="badge bg-danger">OPEN</span>{% else %}<span class="badge bg-secondary">CLOSED</span>{% endif %}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <div class="card-body small text-muted">No open recovery actions linked to this trip.</div>
+  {% endif %}
+</div>
+
+<div class="card border-0 shadow-sm mb-4">
+  <div class="card-header bg-white fw-semibold py-2 small">
+    <i class="bi bi-link-45deg me-2 text-primary"></i>Planning Handoff / Release Preparation
+  </div>
+  <div class="card-body small">
+    <div class="row g-3">
+      <div class="col-md-6">
+        <dl class="row mb-0">
+          <dt class="col-sm-5 text-muted fw-normal">Plan Run</dt>
+          <dd class="col-sm-7">
+            {% if cycle %}
+              <a class="font-monospace text-decoration-none" href="{{ url_for('planning.cycle_detail', cycle_id=cycle._id) }}">{{ cycle.cycleCode }}</a>
+            {% else %}
+              —
+            {% endif %}
+          </dd>
+          <dt class="col-sm-5 text-muted fw-normal">Trip Proposal</dt>
+          <dd class="col-sm-7">
+            {% if trip._tripPlan %}
+              <a class="font-monospace text-decoration-none" href="{{ url_for('planning.trip_plan_detail', cycle_id=cycle._id if cycle else trip._tripPlan.planningCycleId, plan_id=trip.tripPlanId) }}">{{ trip._tripPlan.tripPlanCode }}</a>
+            {% else %}
+              —
+            {% endif %}
+          </dd>
+          <dt class="col-sm-5 text-muted fw-normal">Approved By / At</dt>
+          <dd class="col-sm-7">{{ trip.approvedBy or '-' }}{% if trip.approvedAt %} / {{ trip.approvedAt.strftime('%Y-%m-%d %H:%M') }}{% endif %}</dd>
+          <dt class="col-sm-5 text-muted fw-normal">Compatibility</dt>
+          <dd class="col-sm-7">
+            {% if (trip.compatibilityStatus or 'ALLOWED') == 'BLOCKED' %}
+              <span class="badge bg-danger">BLOCKED</span>
+            {% elif (trip.compatibilityStatus or 'ALLOWED') == 'WARNING' %}
+              <span class="badge bg-warning text-dark">WARNING</span>
+            {% else %}
+              <span class="badge bg-success-subtle text-success-emphasis">ALLOWED</span>
+            {% endif %}
+          </dd>
+          <dt class="col-sm-5 text-muted fw-normal">Dedicated / ADR</dt>
+          <dd class="col-sm-7">
+            <span class="badge bg-light text-dark border">Dedicated {{ 'Yes' if trip.dedicatedVehicleRequiredFlag else 'No' }}</span>
+            <span class="badge bg-light text-dark border">ADR {{ 'Yes' if trip.adrPresentFlag else 'No' }}</span>
+          </dd>
+        </dl>
+      </div>
+      <div class="col-md-6">
+        {% set vehicle_ctx = trip_vehicle_context or {} %}
+        {% set commitment = vehicle_ctx.commitmentState or 'NO_VEHICLE' %}
+        {% set reservation = vehicle_ctx.reservation %}
+        <dl class="row mb-2">
+          <dt class="col-sm-5 text-muted fw-normal">Vehicle Commitment</dt>
+          <dd class="col-sm-7">
+            {% if commitment == 'CONFIRMED' %}
+              <span class="badge bg-success">CONFIRMED</span>
+            {% elif commitment == 'RESERVED' %}
+              <span class="badge bg-primary">RESERVED</span>
+            {% elif commitment == 'SUGGESTED' %}
+              <span class="badge bg-info-subtle text-info-emphasis">SUGGESTED</span>
+            {% elif commitment == 'CONFLICT' %}
+              <span class="badge bg-danger">CONFLICT</span>
+            {% else %}
+              <span class="badge bg-secondary">NO_VEHICLE</span>
+            {% endif %}
+          </dd>
+          <dt class="col-sm-5 text-muted fw-normal">Reserved Vehicle</dt>
+          <dd class="col-sm-7 font-monospace">{{ trip.reservedVehicleCode or trip.assignedVehicleCode or trip.suggestedVehicleCode or '-' }}</dd>
+          <dt class="col-sm-5 text-muted fw-normal">Reservation Status</dt>
+          <dd class="col-sm-7">{{ reservation.reservationStatus if reservation else '-' }}</dd>
+          <dt class="col-sm-5 text-muted fw-normal">Reservation Notes</dt>
+          <dd class="col-sm-7">{{ reservation.notes if reservation and reservation.notes else '-' }}</dd>
+          <dt class="col-sm-5 text-muted fw-normal">Ops Handoff</dt>
+          <dd class="col-sm-7">
+            {% set hs = trip.opsHandoffStatus or 'NOT_READY' %}
+            {% if hs == 'HANDED_OVER' %}
+              <span class="badge bg-success">HANDED_OVER</span>
+            {% elif hs == 'READY_FOR_OPS' %}
+              <span class="badge bg-primary">READY_FOR_OPS</span>
+            {% else %}
+              <span class="badge bg-secondary">NOT_READY</span>
+            {% endif %}
+          </dd>
+        </dl>
+        {% if execution_check %}
+          <div class="small text-muted">Execution readiness: {{ execution_check.readinessStatus or 'NOT_READY' }}</div>
+        {% else %}
+          <div class="small text-muted">Execution readiness not prepared yet.</div>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="card border-0 shadow-sm mb-4">
+  <div class="card-header bg-white fw-semibold py-2 small">
+    <i class="bi bi-truck-front me-2 text-primary"></i>Vehicle Reservation / Commitment
+  </div>
+  <div class="card-body small">
+    <div class="row g-2 align-items-end">
+      <div class="col-md-4">
+        <form method="POST" action="{{ url_for('dispatch.trip_reserve_vehicle', trip_id=trip._id) }}">
+          <input type="hidden" name="useSuggested" value="1">
+          <button type="submit" class="btn btn-sm btn-outline-primary w-100">Reserve Suggested Vehicle</button>
+        </form>
+      </div>
+      <div class="col-md-4">
+        <form method="POST" action="{{ url_for('dispatch.trip_confirm_reservation', trip_id=trip._id) }}">
+          <button type="submit" class="btn btn-sm btn-outline-success w-100">Confirm Reservation</button>
+        </form>
+      </div>
+      <div class="col-md-4">
+        <form method="POST" action="{{ url_for('dispatch.trip_release_reservation', trip_id=trip._id) }}">
+          <button type="submit" class="btn btn-sm btn-outline-danger w-100">Release Reservation</button>
+        </form>
+      </div>
+    </div>
+    <form method="POST" action="{{ url_for('dispatch.trip_reserve_vehicle', trip_id=trip._id) }}" class="row g-2 mt-1">
+      <div class="col-md-6">
+        <label class="form-label mb-1">Reserve Specific Vehicle</label>
+        <select class="form-select form-select-sm" name="vehicleId">
+          <option value="">Select vehicle</option>
+          {% for vehicle in reservable_vehicles %}
+          <option value="{{ vehicle._id }}">{{ vehicle.vehicleCode }}{% if vehicle._currentFacility %} - {{ vehicle._currentFacility.facilityCode }}{% endif %}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="col-md-4">
+        <label class="form-label mb-1">Notes</label>
+        <input class="form-control form-control-sm" name="notes" maxlength="240" placeholder="Optional note">
+      </div>
+      <div class="col-md-2 d-flex align-items-end">
+        <button type="submit" class="btn btn-sm btn-primary w-100">Reserve</button>
+      </div>
+    </form>
+    <form method="POST" action="{{ url_for('dispatch.trip_set_ops_handoff', trip_id=trip._id) }}" class="row g-2 mt-3">
+      <div class="col-md-4">
+        <label class="form-label mb-1">Ops Handoff State</label>
+        <select class="form-select form-select-sm" name="opsHandoffStatus" required>
+          {% for value in ops_handoff_values %}
+          <option value="{{ value }}" {% if (trip.opsHandoffStatus or 'NOT_READY') == value %}selected{% endif %}>{{ value | replace('_', ' ') | title }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="col-md-5">
+        <label class="form-label mb-1">Handoff Note</label>
+        <input class="form-control form-control-sm" name="notes" maxlength="240" placeholder="Optional handoff note">
+      </div>
+      <div class="col-md-3 d-flex align-items-end">
+        <button class="btn btn-sm btn-outline-primary w-100" type="submit">Update Handoff</button>
+      </div>
+    </form>
+  </div>
+</div>
+
 <div class="row g-3 mb-4">
   <div class="col-md-8">
     <div class="card border-0 shadow-sm h-100">

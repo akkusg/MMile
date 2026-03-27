@@ -81,6 +81,39 @@
   </div>
 </div>
 
+<div class="card border-0 shadow-sm mb-4">
+  <div class="card-header bg-white fw-semibold py-2 d-flex justify-content-between align-items-center">
+    <span><i class="bi bi-life-preserver me-2 text-primary"></i>Recovery Actions</span>
+    <a class="btn btn-sm btn-outline-warning" href="{{ url_for('recovery_actions.new_action', source='LANE_DETAIL', laneId=lane._id, facilityId=lane.originFacilityId, riskLevel='MEDIUM', actionType='HOLD_DELAY', priority='MEDIUM', title='Lane recovery for ' ~ lane.laneCode) }}">Create Recovery Action</a>
+  </div>
+  {% if recovery_actions %}
+  <div class="table-responsive">
+    <table class="table table-sm align-middle mb-0">
+      <thead class="table-light">
+        <tr>
+          <th>Action</th>
+          <th>Type</th>
+          <th>Priority</th>
+          <th>Status</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for action in recovery_actions %}
+        <tr>
+          <td><a class="font-monospace text-decoration-none" href="{{ url_for('recovery_actions.detail', action_id=action._id) }}">{{ action.recoveryActionCode }}</a><div class="small text-muted">{{ action.title }}</div></td>
+          <td><span class="badge bg-light text-dark border">{{ action.actionType }}</span></td>
+          <td><span class="badge {% if action.priority == 'CRITICAL' %}bg-danger{% elif action.priority == 'HIGH' %}bg-warning text-dark{% elif action.priority == 'MEDIUM' %}bg-info text-dark{% else %}bg-secondary{% endif %}">{{ action.priority }}</span></td>
+          <td><span class="badge bg-light text-dark border">{{ action.status }}</span></td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <div class="card-body small text-muted">No open recovery actions linked to this lane.</div>
+  {% endif %}
+</div>
+
 <div class="row g-4">
 
   {# ── Left column ── #}
@@ -138,6 +171,68 @@
 
   {# ── Right column ── #}
   <div class="col-lg-6">
+
+    <div class="card border-0 shadow-sm mb-4">
+      <div class="card-header bg-white fw-semibold py-2">
+        <i class="bi bi-graph-up-arrow me-2 text-primary"></i>Planning Feedback Hints
+      </div>
+      <div class="card-body small">
+        {% if lane_feedback_hints.messages %}
+          <ul class="mb-3">
+            {% for msg in lane_feedback_hints.messages %}
+            <li>{{ msg }}</li>
+            {% endfor %}
+          </ul>
+        {% else %}
+          <div class="text-muted">No repeated lane execution signal yet.</div>
+        {% endif %}
+        {% if lane_feedback_hints.summary and lane_feedback_hints.summary.samples %}
+          <div class="row g-2 text-center small">
+            <div class="col-4"><div class="border rounded py-1"><div class="text-muted">Samples</div><div class="fw-semibold">{{ lane_feedback_hints.summary.samples }}</div></div></div>
+            <div class="col-4"><div class="border rounded py-1"><div class="text-muted">Too Low</div><div class="fw-semibold text-warning">{{ lane_feedback_hints.summary.tooLow }}</div></div></div>
+            <div class="col-4"><div class="border rounded py-1"><div class="text-muted">Too High</div><div class="fw-semibold text-warning">{{ lane_feedback_hints.summary.tooHigh }}</div></div></div>
+            <div class="col-4"><div class="border rounded py-1"><div class="text-muted">Shortage</div><div class="fw-semibold text-danger">{{ lane_feedback_hints.summary.shortage }}</div></div></div>
+            <div class="col-4"><div class="border rounded py-1"><div class="text-muted">Delay</div><div class="fw-semibold text-danger">{{ lane_feedback_hints.summary.delay }}</div></div></div>
+            <div class="col-4"><div class="border rounded py-1"><div class="text-muted">Discrepancy</div><div class="fw-semibold text-danger">{{ lane_feedback_hints.summary.discrepancy }}</div></div></div>
+          </div>
+        {% endif %}
+      </div>
+    </div>
+
+    {% if lane_economics %}
+    <div class="card border-0 shadow-sm mb-4">
+      <div class="card-header bg-white fw-semibold py-2">
+        <i class="bi bi-cash-stack me-2 text-primary"></i>Lane Economics
+      </div>
+      <div class="card-body small">
+        <div class="row g-2 text-center mb-3">
+          <div class="col-6"><div class="border rounded py-1"><div class="text-muted">Proposals</div><div class="fw-semibold">{{ lane_economics.summary.proposalCount }}</div></div></div>
+          <div class="col-6"><div class="border rounded py-1"><div class="text-muted">High Risk</div><div class="fw-semibold text-danger">{{ lane_economics.summary.highRiskCount }}</div></div></div>
+          <div class="col-6"><div class="border rounded py-1"><div class="text-muted">Total Cost</div><div class="fw-semibold">{{ lane_economics.summary.estimatedTotalCost }} RON</div></div></div>
+          <div class="col-6"><div class="border rounded py-1"><div class="text-muted">Avg / Parcel</div><div class="fw-semibold">{{ lane_economics.summary.avgCostPerParcel if lane_economics.summary.avgCostPerParcel is not none else '-' }}</div></div></div>
+        </div>
+
+        <div class="border rounded p-2 mb-2 bg-light-subtle">
+          <div class="text-muted mb-1">Disruption Impact Costs</div>
+          <div class="row g-2 text-center">
+            <div class="col-4"><div class="small text-muted">Extra Trip</div><div class="fw-semibold">{{ lane_economics.disruptionCosts.extraTripImpact }}</div></div>
+            <div class="col-4"><div class="small text-muted">Shortage</div><div class="fw-semibold">{{ lane_economics.disruptionCosts.shortagePenalty }}</div></div>
+            <div class="col-4"><div class="small text-muted">Recovery</div><div class="fw-semibold">{{ lane_economics.disruptionCosts.recoveryPenalty }}</div></div>
+            <div class="col-6"><div class="small text-muted">Discrepancy</div><div class="fw-semibold">{{ lane_economics.disruptionCosts.discrepancyPenalty }}</div></div>
+            <div class="col-6"><div class="small text-muted">Exception-heavy</div><div class="fw-semibold">{{ lane_economics.disruptionCosts.exceptionPenalty }}</div></div>
+          </div>
+        </div>
+
+        {% if lane_economics.hints %}
+        <ul class="mb-0">
+          {% for hint in lane_economics.hints %}
+          <li>{{ hint }}</li>
+          {% endfor %}
+        </ul>
+        {% endif %}
+      </div>
+    </div>
+    {% endif %}
 
     <div class="card border-0 shadow-sm mb-4">
       <div class="card-header bg-white fw-semibold py-2">

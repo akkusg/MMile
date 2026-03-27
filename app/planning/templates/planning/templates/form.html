@@ -1,0 +1,107 @@
+{% extends "base.html" %}
+{% set page_title = 'Edit Template' if template else 'New Template' %}
+{% block title %}{{ page_title }} - Middle Mile{% endblock %}
+
+{% block content %}
+<div class="page-header d-flex justify-content-between align-items-center mb-3">
+  <h1 class="h4 mb-0"><i class="bi bi-sliders2 me-2 text-primary"></i>{{ page_title }}</h1>
+  <a href="{{ url_for('planning.template_list') }}" class="btn btn-outline-secondary btn-sm">Back</a>
+</div>
+
+{% include '_flash_messages.html' %}
+
+<form method="POST" action="{{ action_url }}" class="row g-3">
+  <div class="col-md-3">
+    <label class="form-label">Template Code</label>
+    <input class="form-control font-monospace" name="templateCode" value="{{ form_data.templateCode or '' }}" required>
+  </div>
+  <div class="col-md-5">
+    <label class="form-label">Name</label>
+    <input class="form-control" name="name" value="{{ form_data.name or '' }}" required>
+  </div>
+  <div class="col-md-2">
+    <label class="form-label">Run Time</label>
+    <input class="form-control" type="time" name="runTime" value="{{ form_data.runTime or '21:00' }}" required>
+  </div>
+  <div class="col-md-2">
+    <label class="form-label">Cycle Type</label>
+    <select class="form-select" name="cycleType" required>
+      {% for ct in cycle_types %}
+      <option value="{{ ct.value }}" {% if form_data.cycleType == ct.value %}selected{% endif %}>{{ ct.value }}</option>
+      {% endfor %}
+    </select>
+  </div>
+
+  <div class="col-md-3">
+    <label class="form-label">Scope Type</label>
+    <select class="form-select" name="scopeType" required>
+      {% for st in scope_types %}
+      <option value="{{ st }}" {% if form_data.scopeType == st %}selected{% endif %}>{{ st }}</option>
+      {% endfor %}
+    </select>
+  </div>
+  <div class="col-md-5">
+    <label class="form-label">Scope Facility (FACILITY scope)</label>
+    <select class="form-select" name="scopeFacilityId">
+      <option value="">-</option>
+      {% for f in facilities %}
+      <option value="{{ f._id }}" {% if form_data.scopeFacilityId == f._id | string %}selected{% endif %}>{{ f.facilityCode }} - {{ f.name }}</option>
+      {% endfor %}
+    </select>
+  </div>
+  <div class="col-md-2">
+    <label class="form-label">Lane Type Filter</label>
+    <input class="form-control" name="laneTypeFilter" value="{{ form_data.laneTypeFilter or '' }}" placeholder="LINEHAUL">
+  </div>
+  <div class="col-md-2">
+    <label class="form-label">Freeze (min)</label>
+    <input class="form-control" type="number" min="0" name="freezeMinutesBeforeDeparture" value="{{ form_data.freezeMinutesBeforeDeparture if form_data.freezeMinutesBeforeDeparture is not none else 120 }}">
+  </div>
+
+  <div class="col-12">
+    <label class="form-label">Day Of Week Mask</label>
+    <div class="d-flex flex-wrap gap-3">
+      {% set day_labels = [('0','Mon'),('1','Tue'),('2','Wed'),('3','Thu'),('4','Fri'),('5','Sat'),('6','Sun')] %}
+      {% for day_val, day_name in day_labels %}
+      <div class="form-check">
+        <input class="form-check-input" type="checkbox" name="dayOfWeekMask" value="{{ day_val }}" id="day-{{ day_val }}"
+          {% if (day_val | int) in (form_data.dayOfWeekMask or []) %}checked{% endif %}>
+        <label class="form-check-label" for="day-{{ day_val }}">{{ day_name }}</label>
+      </div>
+      {% endfor %}
+    </div>
+  </div>
+
+  <div class="col-12">
+    <div class="border rounded p-3 bg-light-subtle">
+      <div class="fw-semibold small mb-2">Default Generation Options</div>
+      <div class="d-flex flex-wrap gap-3">
+        <div class="form-check">
+          <input class="form-check-input" type="checkbox" name="includeForecastByDefault" id="includeForecastByDefault" {% if form_data.includeForecastByDefault %}checked{% endif %}>
+          <label class="form-check-label" for="includeForecastByDefault">Include Forecast</label>
+        </div>
+        <div class="form-check">
+          <input class="form-check-input" type="checkbox" name="autoSuggestVehiclesByDefault" id="autoSuggestVehiclesByDefault" {% if form_data.autoSuggestVehiclesByDefault %}checked{% endif %}>
+          <label class="form-check-label" for="autoSuggestVehiclesByDefault">Auto Suggest Vehicles</label>
+        </div>
+        <div class="form-check">
+          <input class="form-check-input" type="checkbox" name="splitPremiumByDefault" id="splitPremiumByDefault" {% if form_data.splitPremiumByDefault %}checked{% endif %}>
+          <label class="form-check-label" for="splitPremiumByDefault">Split Premium/Dedicated</label>
+        </div>
+        <div class="form-check">
+          <input class="form-check-input" type="checkbox" name="adrStrictModeByDefault" id="adrStrictModeByDefault" {% if form_data.adrStrictModeByDefault %}checked{% endif %}>
+          <label class="form-check-label" for="adrStrictModeByDefault">ADR Strict Mode</label>
+        </div>
+        <div class="form-check">
+          <input class="form-check-input" type="checkbox" name="isActive" id="isActive" {% if form_data.isActive %}checked{% endif %}>
+          <label class="form-check-label" for="isActive">Template Active</label>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="col-12">
+    <button class="btn btn-primary" type="submit">{% if template %}Save Template{% else %}Create Template{% endif %}</button>
+  </div>
+</form>
+{% endblock %}

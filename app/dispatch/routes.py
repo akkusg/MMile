@@ -30,6 +30,8 @@ def trip_board():
         "destinationFacilityId": request.args.get("destinationFacilityId", "").strip(),
         "status": request.args.get("status", "").strip(),
         "liveExecutionStatus": request.args.get("liveExecutionStatus", "").strip(),
+        "vehicleCommitment": request.args.get("vehicleCommitment", "").strip().upper(),
+        "opsHandoffStatus": request.args.get("opsHandoffStatus", "").strip().upper(),
     }
     sort_by = request.args.get("sortBy", "plannedDepartureAt").strip()
     sort_dir = request.args.get("sortDir", "asc").strip().lower()
@@ -45,6 +47,18 @@ def trip_board():
         sort_by=sort_by,
         sort_dir=sort_dir,
     )
+
+    if filters["vehicleCommitment"]:
+        trips = [
+            trip for trip in trips
+            if str(trip.get("_vehicleCommitmentState") or "") == filters["vehicleCommitment"]
+        ]
+    if filters["opsHandoffStatus"]:
+        trips = [
+            trip for trip in trips
+            if str(trip.get("opsHandoffStatus") or "NOT_READY") == filters["opsHandoffStatus"]
+        ]
+
     hub_ops_svc.attach_trip_execution_checks(trips)
 
     for t in trips:
@@ -77,6 +91,11 @@ def trip_board():
         "attention_required": 0,
         "ready_for_dispatch": 0,
         "blocked_readiness": 0,
+        "reserved_vehicle": 0,
+        "confirmed_vehicle": 0,
+        "vehicle_conflict": 0,
+        "ops_handoff_ready": 0,
+        "ops_handed_over": 0,
     }
     for t in trips:
         st = t.get("status")
@@ -95,6 +114,18 @@ def trip_board():
             summary["ready_for_dispatch"] += 1
         if readiness_status == "BLOCKED":
             summary["blocked_readiness"] += 1
+        commitment = t.get("_vehicleCommitmentState")
+        if commitment == "RESERVED":
+            summary["reserved_vehicle"] += 1
+        elif commitment == "CONFIRMED":
+            summary["confirmed_vehicle"] += 1
+        elif commitment == "CONFLICT":
+            summary["vehicle_conflict"] += 1
+        handoff = str(t.get("opsHandoffStatus") or "NOT_READY")
+        if handoff == "READY_FOR_OPS":
+            summary["ops_handoff_ready"] += 1
+        elif handoff == "HANDED_OVER":
+            summary["ops_handed_over"] += 1
 
     origin_options = {}
     destination_options = {}
@@ -117,13 +148,36 @@ def trip_board():
         destination_options=sorted(destination_options.values(), key=lambda x: x.get("facilityCode", "")),
         trip_statuses=[s.value for s in TripState],
         live_statuses=[s.value for s in LiveExecutionStatus],
+        vehicle_commitment_values=["NO_VEHICLE", "SUGGESTED", "RESERVED", "CONFIRMED", "CONFLICT"],
+        ops_handoff_values=["NOT_READY", "READY_FOR_OPS", "HANDED_OVER"],
     )
 
 
 @dispatch_bp.route("/trips/")
 def trip_list():
+    filters = {
+        "vehicleCommitment": request.args.get("vehicleCommitment", "").strip().upper(),
+        "opsHandoffStatus": request.args.get("opsHandoffStatus", "").strip().upper(),
+    }
     trips = dispatch_svc.list_trips()
-    return render_template("dispatch/trips/list.html", trips=trips)
+    if filters["vehicleCommitment"]:
+        trips = [
+            trip for trip in trips
+            if str(trip.get("_vehicleCommitmentState") or "") == filters["vehicleCommitment"]
+        ]
+    if filters["opsHandoffStatus"]:
+        trips = [
+            trip for trip in trips
+            if str(trip.get("opsHandoffStatus") or "NOT_READY") == filters["opsHandoffStatus"]
+        ]
+
+    return render_template(
+        "dispatch/trips/list.html",
+        trips=trips,
+        filters=filters,
+        vehicle_commitment_values=["NO_VEHICLE", "SUGGESTED", "RESERVED", "CONFIRMED", "CONFLICT"],
+        ops_handoff_values=["NOT_READY", "READY_FOR_OPS", "HANDED_OVER"],
+    )
 
 
 @dispatch_bp.route("/load-units")
@@ -399,6 +453,12 @@ def trip_detail(trip_id):
         execution_check=execution_check,
     )
 
+    from app.vehicles import services as vehicle_svc
+    from app.recovery_actions import services as recovery_svc
+    reservable_vehicles = vehicle_svc.list_vehicles(status="AVAILABLE", is_active=True, sort_by="vehicleCode", sort_dir="asc")
+    trip_vehicle_context = dispatch_svc.get_trip_vehicle_context(trip_id)
+    recovery_actions = recovery_svc.list_recovery_actions(trip_id=trip_id, open_only=True, sort_by="updatedAt", sort_dir="desc", limit=8)
+
     return render_template(
         "dispatch/trips/detail.html",
         trip=trip,
@@ -414,9 +474,13 @@ def trip_detail(trip_id):
         operational_summary=operational_summary,
         related_load_units=related_load_units,
         related_handling_events=related_handling_events,
+        trip_vehicle_context=trip_vehicle_context,
+        recovery_actions=recovery_actions,
+        reservable_vehicles=reservable_vehicles,
         manifest_status_values=["NOT_STARTED", "IN_PROGRESS", "CLOSED"],
         load_status_values=["NOT_STARTED", "PARTIAL", "COMPLETE", "DISCREPANCY"],
         execution_check_item_defs=hub_ops_svc.EXECUTION_CHECK_ITEM_DEFS,
+        ops_handoff_values=["NOT_READY", "READY_FOR_OPS", "HANDED_OVER"],
     )
 
 
@@ -451,3 +515,98 @@ def trip_update_execution_check(trip_id):
     except ValidationError as e:
         flash(str(e), "danger")
     return redirect(url_for("dispatch.trip_detail", trip_id=trip_id))
+
+
+@dispatch_bp.route("/trips/<trip_id>/reserve-vehicle", methods=["POST"])
+def trip_reserve_vehicle(trip_id):
+    vehicle_id = (request.form.get("vehicleId") or "").strip() or None
+    use_suggested = str(request.form.get("useSuggested") or "") == "1"
+    notes = request.form.get("notes") or None
+    try:
+        result = dispatch_svc.reserve_trip_vehicle(
+            trip_id,
+            vehicle_id=vehicle_id,
+            use_suggested=use_suggested,
+            notes=notes,
+        )
+        flash(f"Vehicle {result['vehicleCode']} reserved.", "success")
+    except ValidationError as e:
+        flash(str(e), "danger")
+    return redirect(url_for("dispatch.trip_detail", trip_id=trip_id))
+
+
+@dispatch_bp.route("/trips/<trip_id>/confirm-reservation", methods=["POST"])
+def trip_confirm_reservation(trip_id):
+    notes = request.form.get("notes") or None
+    try:
+        result = dispatch_svc.confirm_trip_vehicle_reservation(trip_id, notes=notes)
+        flash(f"Vehicle reservation confirmed for {result['vehicleCode']}.", "success")
+    except ValidationError as e:
+        flash(str(e), "danger")
+    return redirect(url_for("dispatch.trip_detail", trip_id=trip_id))
+
+
+@dispatch_bp.route("/trips/<trip_id>/release-reservation", methods=["POST"])
+def trip_release_reservation(trip_id):
+    notes = request.form.get("notes") or None
+    cancelled = str(request.form.get("cancelled") or "") == "1"
+    try:
+        result = dispatch_svc.release_trip_vehicle_reservation(trip_id, notes=notes, cancelled=cancelled)
+        flash(f"Reservation marked {result['reservationStatus']}.", "success")
+    except ValidationError as e:
+        flash(str(e), "danger")
+    return redirect(url_for("dispatch.trip_detail", trip_id=trip_id))
+
+
+@dispatch_bp.route("/trips/<trip_id>/ops-handoff", methods=["POST"])
+def trip_set_ops_handoff(trip_id):
+    handoff_status = request.form.get("opsHandoffStatus", "")
+    notes = request.form.get("notes") or None
+    allow_override = str(request.form.get("allowBlockedOverride") or "") == "1"
+    try:
+        dispatch_svc.set_trip_ops_handoff_status(
+            trip_id,
+            handoff_status=handoff_status,
+            notes=notes,
+            allow_blocked_override=allow_override,
+        )
+        flash("Ops handoff status updated.", "success")
+    except ValidationError as e:
+        flash(str(e), "danger")
+    return redirect(url_for("dispatch.trip_detail", trip_id=trip_id))
+
+
+@dispatch_bp.route("/trips/bulk-vehicle-actions", methods=["POST"])
+def trips_bulk_vehicle_actions():
+    action = (request.form.get("action") or "").strip().lower()
+    trip_ids = [trip_id for trip_id in request.form.getlist("tripIds") if trip_id]
+    if not trip_ids:
+        flash("Select at least one Trip.", "warning")
+        return redirect(url_for("dispatch.trip_list"))
+
+    allowed_actions = {"reserve_suggested", "confirm_reservations"}
+    if action not in allowed_actions:
+        flash("Select a valid bulk action.", "warning")
+        return redirect(url_for("dispatch.trip_list"))
+
+    succeeded = 0
+    failures = []
+    for trip_id in trip_ids:
+        try:
+            if action == "reserve_suggested":
+                dispatch_svc.reserve_trip_vehicle(trip_id, use_suggested=True)
+            elif action == "confirm_reservations":
+                dispatch_svc.confirm_trip_vehicle_reservation(trip_id)
+            succeeded += 1
+        except ValidationError as e:
+            failures.append(f"{trip_id}: {e}")
+
+    if succeeded:
+        flash(f"Bulk action completed on {succeeded} trip(s).", "success")
+    if failures:
+        flash("; ".join(failures[:5]), "warning")
+
+    next_url = (request.form.get("next") or "").strip()
+    if next_url:
+        return redirect(next_url)
+    return redirect(url_for("dispatch.trip_list"))

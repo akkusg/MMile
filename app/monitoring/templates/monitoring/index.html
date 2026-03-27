@@ -1,12 +1,34 @@
 {% extends "base.html" %}
 {% block title %}Monitoring{% endblock %}
+{% block extra_head %}
+<link
+  rel="stylesheet"
+  href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+  integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY="
+  crossorigin=""
+/>
+<style>
+  .trip-map-frame {
+    height: 440px;
+    border-radius: .8rem;
+    border: 1px solid #dbe3ec;
+    overflow: hidden;
+  }
+  .progress-label {
+    min-width: 96px;
+  }
+</style>
+{% endblock %}
 {% block content %}
 <div class="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2">
   <div>
     <h1 class="h4 mb-0">Monitoring Board</h1>
-    <p class="text-secondary mb-0">Live operational view of trips and latest known positions.</p>
+    <p class="text-secondary mb-0">Live operational view of truck locations, trip progress, and latest known positions.</p>
   </div>
-  <a class="btn btn-outline-danger" href="{{ url_for('monitoring.at_risk_trips') }}">View At-Risk Trips</a>
+  <div class="d-flex gap-2">
+    <button class="btn btn-outline-secondary" type="button" id="refreshNowBtn">Refresh now</button>
+    <a class="btn btn-outline-danger" href="{{ url_for('monitoring.at_risk_trips') }}">View At-Risk Trips</a>
+  </div>
 </div>
 
 <div class="row g-3 mb-3">
@@ -92,6 +114,16 @@
   </div>
 </div>
 
+<div class="card shadow-sm mb-3">
+  <div class="card-header bg-white d-flex justify-content-between align-items-center">
+    <div class="fw-semibold">Live Truck Map</div>
+    <small class="text-secondary">Live markers use latest trip positions; missing telemetry uses estimated route position.</small>
+  </div>
+  <div class="card-body p-2">
+    <div id="tripLiveMap" class="trip-map-frame"></div>
+  </div>
+</div>
+
 <div class="card shadow-sm">
   <div class="table-responsive">
     <table class="table table-hover align-middle mb-0">
@@ -100,6 +132,7 @@
           <th>Trip</th>
           <th>Lane</th>
           <th>Status</th>
+          <th>Progress</th>
           <th>Latest Position</th>
           <th></th>
         </tr>
@@ -127,6 +160,17 @@
             </div>
           </td>
           <td>
+            {% set pct = t._progress.progressPercent if t._progress else 0 %}
+            <div class="d-flex align-items-center gap-2">
+              <span class="small text-secondary progress-label">{{ t._progress.progressLabel if t._progress else 'N/A' }}</span>
+              <div class="progress flex-grow-1" style="height: .55rem;">
+                <div class="progress-bar {% if pct >= 100 %}bg-success{% elif pct >= 50 %}bg-info{% elif pct > 0 %}bg-warning{% else %}bg-secondary{% endif %}" style="width: {{ pct }}%;"></div>
+              </div>
+              <span class="small fw-semibold">{{ pct }}%</span>
+            </div>
+            <div class="text-secondary small mt-1">{{ t._progress.etaText if t._progress else '-' }}</div>
+          </td>
+          <td>
             {% if t._latestPosition %}
               <div class="small">{{ t._latestPosition.latitude }}, {{ t._latestPosition.longitude }}</div>
               <div class="text-secondary small">{{ t._latestPosition.recordedAt.strftime('%Y-%m-%d %H:%M') if t._latestPosition.recordedAt else 'N/A' }}</div>
@@ -139,10 +183,88 @@
           </td>
         </tr>
         {% else %}
-        <tr><td colspan="5" class="text-center text-secondary py-4">No trips found.</td></tr>
+        <tr><td colspan="6" class="text-center text-secondary py-4">No trips found.</td></tr>
         {% endfor %}
       </tbody>
     </table>
   </div>
 </div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script
+  src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+  integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo="
+  crossorigin=""
+></script>
+<script>
+  (function () {
+    const payload = {{ map_payload | tojson }};
+    const mapEl = document.getElementById("tripLiveMap");
+    if (!mapEl || typeof L === "undefined") {
+      return;
+    }
+
+    const center = payload.center || { lat: 45.9432, lon: 24.9668 };
+    const map = L.map(mapEl).setView([center.lat, center.lon], 7);
+    L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+      maxZoom: 18,
+      attribution: "&copy; OpenStreetMap contributors"
+    }).addTo(map);
+
+    const bounds = [];
+    (payload.trips || []).forEach((trip) => {
+      if (trip.origin && trip.origin.lat != null && trip.origin.lon != null && trip.destination && trip.destination.lat != null && trip.destination.lon != null) {
+        L.polyline(
+          [[trip.origin.lat, trip.origin.lon], [trip.destination.lat, trip.destination.lon]],
+          { color: "#94a3b8", weight: 2, dashArray: "4,4" }
+        ).addTo(map);
+      }
+
+      const iconColor = ["AT_RISK", "SEVERELY_DELAYED", "OFF_ROUTE", "STOPPED_UNEXPECTEDLY", "RECOVERY_IN_PROGRESS"].includes(trip.liveExecutionStatus)
+        ? "#dc2626"
+        : "#0d6efd";
+
+      const marker = L.circleMarker([trip.markerLat, trip.markerLon], {
+        radius: 8,
+        color: "#ffffff",
+        weight: 2,
+        fillColor: iconColor,
+        fillOpacity: 0.95,
+      }).addTo(map);
+
+      marker.bindPopup(
+        `<div class="small"><div class="fw-semibold">${trip.tripCode}</div>` +
+        `<div>Status: ${trip.status} / ${trip.liveExecutionStatus}</div>` +
+        `<div>Progress: ${trip.progressPercent}% (${trip.progressLabel})</div>` +
+        `<div>Position: ${trip.markerSource}${trip.latestRecordedAt ? `, ${trip.latestRecordedAt}` : ""}</div>` +
+        `<div>Lane: ${trip.origin.facilityCode} -> ${trip.destination.facilityCode}</div>` +
+        `<div class="mt-1"><a href="/monitoring/trips/${trip.tripId}">Open trip</a></div></div>`
+      );
+
+      bounds.push([trip.markerLat, trip.markerLon]);
+      if (trip.origin && trip.origin.lat != null && trip.origin.lon != null) {
+        bounds.push([trip.origin.lat, trip.origin.lon]);
+      }
+      if (trip.destination && trip.destination.lat != null && trip.destination.lon != null) {
+        bounds.push([trip.destination.lat, trip.destination.lon]);
+      }
+    });
+
+    if (bounds.length > 0) {
+      map.fitBounds(bounds, { padding: [24, 24] });
+    }
+
+    const refreshBtn = document.getElementById("refreshNowBtn");
+    if (refreshBtn) {
+      refreshBtn.addEventListener("click", function () {
+        window.location.reload();
+      });
+    }
+
+    setInterval(function () {
+      window.location.reload();
+    }, 30000);
+  })();
+</script>
 {% endblock %}

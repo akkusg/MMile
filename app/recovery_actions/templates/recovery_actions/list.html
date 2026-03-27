@@ -1,0 +1,163 @@
+{% extends "base.html" %}
+{% block title %}Recovery Actions - Middle Mile{% endblock %}
+
+{% block content %}
+<div class="page-header d-flex justify-content-between align-items-center">
+  <div>
+    <h1 class="h4 mb-0"><i class="bi bi-life-preserver me-2 text-primary"></i>Recovery Actions</h1>
+    <div class="small text-muted">Dynamic intervention queue across trips, facilities, lanes, and exceptions.</div>
+  </div>
+  <a class="btn btn-primary btn-sm" href="{{ url_for('recovery_actions.new_action') }}">Create Recovery Action</a>
+</div>
+
+{% include '_flash_messages.html' %}
+
+<div class="row g-3 mb-4">
+  <div class="col-6 col-md-2"><div class="card border-0 shadow-sm"><div class="card-body"><div class="text-muted small">Total</div><div class="h4 mb-0">{{ summary.total }}</div></div></div></div>
+  <div class="col-6 col-md-2"><div class="card border-0 shadow-sm"><div class="card-body"><div class="text-muted small">Open</div><div class="h4 mb-0 text-danger">{{ summary.open }}</div></div></div></div>
+  <div class="col-6 col-md-2"><div class="card border-0 shadow-sm"><div class="card-body"><div class="text-muted small">In Progress</div><div class="h4 mb-0 text-primary">{{ summary.inProgress }}</div></div></div></div>
+  <div class="col-6 col-md-2"><div class="card border-0 shadow-sm"><div class="card-body"><div class="text-muted small">Blocked</div><div class="h4 mb-0 text-warning">{{ summary.blocked }}</div></div></div></div>
+  <div class="col-6 col-md-2"><div class="card border-0 shadow-sm"><div class="card-body"><div class="text-muted small">Completed</div><div class="h4 mb-0 text-success">{{ summary.completed }}</div></div></div></div>
+</div>
+
+<div class="row g-3 mb-4">
+  <div class="col-6 col-md-3"><div class="card border-0 shadow-sm"><div class="card-body"><div class="text-muted small">Resolved Outcomes</div><div class="h4 mb-0 text-success">{{ summary.resolvedOutcomes }}</div></div></div></div>
+  <div class="col-6 col-md-3"><div class="card border-0 shadow-sm"><div class="card-body"><div class="text-muted small">Failed Outcomes</div><div class="h4 mb-0 text-danger">{{ summary.failedOutcomes }}</div></div></div></div>
+  <div class="col-6 col-md-3"><div class="card border-0 shadow-sm"><div class="card-body"><div class="text-muted small">Partial/Reopened</div><div class="h4 mb-0 text-warning">{{ summary.followUpOutcomes }}</div></div></div></div>
+  <div class="col-6 col-md-3"><div class="card border-0 shadow-sm"><div class="card-body"><div class="text-muted small">Effectiveness</div><div class="h4 mb-0">{{ summary.effectivenessRate }}%</div><div class="small text-muted">Resp {{ summary.avgResponseMinutes if summary.avgResponseMinutes is not none else '-' }}m / Res {{ summary.avgResolutionMinutes if summary.avgResolutionMinutes is not none else '-' }}m</div></div></div></div>
+</div>
+
+<div class="card border-0 shadow-sm mb-4">
+  <div class="card-body py-2">
+    <form method="GET" action="{{ url_for('recovery_actions.index') }}" class="row g-2 align-items-end small">
+      <div class="col-md-2">
+        <label class="form-label mb-1">Status</label>
+        <select class="form-select form-select-sm" name="status">
+          <option value="">All</option>
+          {% for s in statuses %}
+          <option value="{{ s }}" {% if filters.status == s %}selected{% endif %}>{{ s }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="col-md-2">
+        <label class="form-label mb-1">Action Type</label>
+        <select class="form-select form-select-sm" name="actionType">
+          <option value="">All</option>
+          {% for t in action_types %}
+          <option value="{{ t }}" {% if filters.actionType == t %}selected{% endif %}>{{ t }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="col-md-2">
+        <label class="form-label mb-1">Priority</label>
+        <select class="form-select form-select-sm" name="priority">
+          <option value="">All</option>
+          {% for p in priorities %}
+          <option value="{{ p }}" {% if filters.priority == p %}selected{% endif %}>{{ p }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="col-md-2">
+        <label class="form-label mb-1">Outcome Status</label>
+        <select class="form-select form-select-sm" name="outcomeStatus">
+          <option value="">All</option>
+          {% for s in outcome_statuses %}
+          <option value="{{ s }}" {% if filters.outcomeStatus == s %}selected{% endif %}>{{ s }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="col-md-2">
+        <label class="form-label mb-1">Outcome Quality</label>
+        <select class="form-select form-select-sm" name="outcomeQuality">
+          <option value="">All</option>
+          {% for q in outcome_qualities %}
+          <option value="{{ q }}" {% if filters.outcomeQuality == q %}selected{% endif %}>{{ q }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="col-md-2">
+        <label class="form-label mb-1">Sort By</label>
+        <select class="form-select form-select-sm" name="sortBy">
+          <option value="createdAt" {% if sort_by == 'createdAt' %}selected{% endif %}>Created</option>
+          <option value="updatedAt" {% if sort_by == 'updatedAt' %}selected{% endif %}>Updated</option>
+          <option value="closedAt" {% if sort_by == 'closedAt' %}selected{% endif %}>Closed</option>
+          <option value="priority" {% if sort_by == 'priority' %}selected{% endif %}>Priority</option>
+          <option value="status" {% if sort_by == 'status' %}selected{% endif %}>Status</option>
+          <option value="actionType" {% if sort_by == 'actionType' %}selected{% endif %}>Type</option>
+        </select>
+      </div>
+      <div class="col-md-2">
+        <label class="form-label mb-1">Direction</label>
+        <select class="form-select form-select-sm" name="sortDir">
+          <option value="desc" {% if sort_dir == 'desc' %}selected{% endif %}>Desc</option>
+          <option value="asc" {% if sort_dir == 'asc' %}selected{% endif %}>Asc</option>
+        </select>
+      </div>
+      <div class="col-md-2 d-flex align-items-end">
+        <div class="form-check me-3">
+          <input class="form-check-input" type="checkbox" id="openOnly" name="openOnly" value="1" {% if filters.openOnly %}checked{% endif %}>
+          <label class="form-check-label" for="openOnly">Open only</label>
+        </div>
+        <div class="form-check me-3">
+          <input class="form-check-input" type="checkbox" id="followUpOnly" name="followUpOnly" value="1" {% if filters.followUpOnly %}checked{% endif %}>
+          <label class="form-check-label" for="followUpOnly">Follow-up only</label>
+        </div>
+        <button class="btn btn-sm btn-primary me-2" type="submit">Apply</button>
+        <a class="btn btn-sm btn-outline-secondary" href="{{ url_for('recovery_actions.index') }}">Reset</a>
+      </div>
+    </form>
+  </div>
+</div>
+
+<div class="card border-0 shadow-sm">
+  <div class="table-responsive">
+    <table class="table table-sm align-middle mb-0">
+      <thead class="table-light">
+        <tr>
+          <th>Action</th>
+          <th>Type</th>
+          <th>Priority</th>
+          <th>Status</th>
+          <th>Trip</th>
+          <th>Facility</th>
+          <th>Exception</th>
+          <th>Outcome</th>
+          <th>Quality</th>
+          <th>Resp/Res</th>
+          <th>Created</th>
+          <th class="text-end">Open</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for action in actions %}
+        <tr>
+          <td>
+            <a class="font-monospace text-decoration-none" href="{{ url_for('recovery_actions.detail', action_id=action._id) }}">{{ action.recoveryActionCode }}</a>
+            <div class="small text-muted">{{ action.title }}</div>
+          </td>
+          <td><span class="badge bg-light text-dark border">{{ action.actionType }}</span></td>
+          <td><span class="badge {% if action.priority == 'CRITICAL' %}bg-danger{% elif action.priority == 'HIGH' %}bg-warning text-dark{% elif action.priority == 'MEDIUM' %}bg-info text-dark{% else %}bg-secondary{% endif %}">{{ action.priority }}</span></td>
+          <td><span class="badge bg-light text-dark border">{{ action.status }}</span></td>
+          <td>{% if action._trip %}<a class="font-monospace text-decoration-none" href="{{ url_for('dispatch.trip_detail', trip_id=action._trip._id) }}">{{ action._trip.tripCode }}</a>{% else %}-{% endif %}</td>
+          <td>{% if action._facility %}<a class="font-monospace text-decoration-none" href="{{ url_for('network.facility_detail', facility_id=action._facility._id) }}">{{ action._facility.facilityCode }}</a>{% else %}-{% endif %}</td>
+          <td>{% if action._exceptionCase %}<a class="font-monospace text-decoration-none" href="{{ url_for('exceptions.case_detail', case_id=action._exceptionCase._id) }}">{{ action._exceptionCase.caseCode }}</a>{% else %}-{% endif %}</td>
+          <td><span class="badge {% if action._outcomeStatus in ['RESOLVED', 'STABILIZED'] %}bg-success{% elif action._outcomeStatus == 'FAILED' %}bg-danger{% elif action._outcomeStatus in ['PARTIALLY_RESOLVED', 'REOPENED'] %}bg-warning text-dark{% else %}bg-secondary{% endif %}">{{ action._outcomeStatus }}</span></td>
+          <td><span class="badge bg-light text-dark border">{{ action._outcomeQuality }}</span></td>
+          <td class="small text-muted">{{ action._responseMinutes if action._responseMinutes is not none else '-' }}m / {{ action._resolutionMinutes if action._resolutionMinutes is not none else '-' }}m</td>
+          <td>{{ action.createdAt.strftime('%Y-%m-%d %H:%M') if action.createdAt else '-' }}</td>
+          <td class="text-end">
+            {% if action.status in ['TRIAGED','APPROVED','IN_PROGRESS','BLOCKED','MONITORING'] %}
+              <span class="badge bg-danger">OPEN</span>
+            {% else %}
+              <span class="badge bg-secondary">CLOSED</span>
+            {% endif %}
+          </td>
+        </tr>
+        {% else %}
+        <tr><td colspan="12" class="text-center text-muted py-4">No recovery actions found.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

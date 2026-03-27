@@ -848,10 +848,30 @@ def seed_shipments(ctx: SeedContext, mode: str = "standard") -> None:
             {
                 "shipmentNo": code,
                 "serviceClass": "STANDARD" if idx % 5 else "PREMIUM",
+                "servicePriority": "STANDARD" if idx % 5 else "PREMIUM",
                 "originFacilityId": ObjectId(ctx.facilities[origin_key]),
                 "destinationFacilityId": ObjectId(ctx.facilities[dest_key]),
                 "declaredWeightKg": float(2 + (idx % 6)),
+                "declaredParcelCount": int(1 + (idx % 3)),
                 "status": "IN_NETWORK",
+                "isAdr": idx % 11 == 0,
+                "unNumber": "1203" if idx % 11 == 0 else None,
+                "properShippingName": "FLAMMABLE LIQUID, N.O.S." if idx % 11 == 0 else None,
+                "adrClass": "3" if idx % 11 == 0 else None,
+                "subsidiaryRiskClasses": ["6.1"] if idx % 22 == 0 else [],
+                "packingGroup": "II" if idx % 11 == 0 else None,
+                "limitedQuantityFlag": idx % 9 == 0,
+                "exceptedQuantityFlag": False,
+                "requiresSegregation": idx % 10 == 0,
+                "requiresDedicatedVehicle": idx % 17 == 0,
+                "specialHandlingNotes": "Keep segregated from oxidizers." if idx % 10 == 0 else None,
+                "transportProfileStatus": (
+                    "DEDICATED_HANDLING"
+                    if idx % 17 == 0
+                    else "ADR"
+                    if idx % 11 == 0
+                    else "NORMAL"
+                ),
                 "createdAt": ctx.now - timedelta(hours=14, minutes=idx * 3),
                 "updatedAt": ctx.now - timedelta(hours=2, minutes=idx),
                 "demoTag": "romania-middle-mile",

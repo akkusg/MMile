@@ -34,6 +34,13 @@
 
 {% include '_flash_messages.html' %}
 
+{% if plan and edit_locked %}
+<div class="alert alert-warning small">
+  This Trip Proposal is no longer editable directly because it is already reviewed or converted.
+  Use review actions from the detail page to send it back for planner adjustment.
+</div>
+{% endif %}
+
 <form method="POST" action="{{ action_url }}" novalidate>
   <input type="hidden" name="planningCycleId" value="{{ form_data.get('planningCycleId', cycle._id) }}">
 
@@ -72,6 +79,9 @@
             </option>
             {% endfor %}
           </select>
+          {% if plan %}
+          <div class="form-text">Direct edits support only DRAFT, SYSTEM_PROPOSED, and PLANNER_ADJUSTED.</div>
+          {% endif %}
         </div>
 
         <div class="col-md-3">
@@ -294,7 +304,7 @@
 
   {# ── Submit ── #}
   <div class="d-flex gap-2">
-    <button type="submit" class="btn btn-primary">
+    <button type="submit" class="btn btn-primary" {% if plan and edit_locked %}disabled{% endif %}>
       <i class="bi bi-check-lg me-1"></i>
       {% if plan %}Save Changes{% else %}Create Trip Plan{% endif %}
     </button>

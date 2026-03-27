@@ -1,0 +1,172 @@
+{% extends "base.html" %}
+{% block title %}Shipments — Middle Mile{% endblock %}
+
+{% block content %}
+
+{% set status_color = {
+    'NORMAL': 'secondary',
+    'ADR': 'warning',
+    'RESTRICTED': 'danger',
+    'DEDICATED_HANDLING': 'primary'
+} %}
+
+<div class="page-header d-flex justify-content-between align-items-center">
+  <h1 class="h4 mb-0"><i class="bi bi-box-seam me-2 text-primary"></i>Shipments</h1>
+  <a href="{{ url_for('shipments.shipment_new') }}" class="btn btn-primary btn-sm">
+    <i class="bi bi-plus-lg me-1"></i>New Shipment
+  </a>
+</div>
+
+<div class="row g-3 mb-3">
+  <div class="col-md-3">
+    <div class="card border-0 shadow-sm h-100"><div class="card-body py-2"><div class="text-muted small">Total</div><div class="fw-bold fs-4">{{ summary.total }}</div></div></div>
+  </div>
+  <div class="col-md-3">
+    <div class="card border-0 shadow-sm h-100"><div class="card-body py-2"><div class="text-muted small">ADR</div><div class="fw-bold fs-4 text-warning">{{ summary.adr }}</div></div></div>
+  </div>
+  <div class="col-md-3">
+    <div class="card border-0 shadow-sm h-100"><div class="card-body py-2"><div class="text-muted small">Dedicated Handling</div><div class="fw-bold fs-4 text-danger">{{ summary.dedicated }}</div></div></div>
+  </div>
+  <div class="col-md-3">
+    <div class="card border-0 shadow-sm h-100"><div class="card-body py-2"><div class="text-muted small">Premium</div><div class="fw-bold fs-4 text-primary">{{ summary.premium }}</div></div></div>
+  </div>
+</div>
+
+<div class="card border-0 shadow-sm mb-4">
+  <div class="card-header bg-white fw-semibold py-2"><i class="bi bi-funnel me-2 text-primary"></i>Filters & Sorting</div>
+  <div class="card-body">
+    <form method="GET" action="{{ url_for('shipments.shipment_list') }}">
+      <div class="row g-3 align-items-end">
+        <div class="col-md-2">
+          <label class="form-label small">Service Priority</label>
+          <select class="form-select form-select-sm" name="servicePriority">
+            <option value="">All</option>
+            {% for p in service_priorities %}
+            <option value="{{ p.value }}" {% if filters.servicePriority == p.value %}selected{% endif %}>{{ p.value }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="col-md-2">
+          <label class="form-label small">ADR</label>
+          <select class="form-select form-select-sm" name="isAdr">
+            <option value="">All</option>
+            <option value="1" {% if filters.isAdr == '1' %}selected{% endif %}>Yes</option>
+            <option value="0" {% if filters.isAdr == '0' %}selected{% endif %}>No</option>
+          </select>
+        </div>
+        <div class="col-md-2">
+          <label class="form-label small">Transport Profile</label>
+          <select class="form-select form-select-sm" name="transportProfileStatus">
+            <option value="">All</option>
+            {% for s in transport_profile_statuses %}
+            <option value="{{ s.value }}" {% if filters.transportProfileStatus == s.value %}selected{% endif %}>{{ s.value | replace('_', ' ') | title }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="col-md-2">
+          <label class="form-label small">Dedicated Vehicle</label>
+          <select class="form-select form-select-sm" name="requiresDedicatedVehicle">
+            <option value="">All</option>
+            <option value="1" {% if filters.requiresDedicatedVehicle == '1' %}selected{% endif %}>Yes</option>
+            <option value="0" {% if filters.requiresDedicatedVehicle == '0' %}selected{% endif %}>No</option>
+          </select>
+        </div>
+        <div class="col-md-2">
+          <label class="form-label small">Origin</label>
+          <select class="form-select form-select-sm" name="originFacilityId">
+            <option value="">All</option>
+            {% for f in active_facilities %}
+            <option value="{{ f._id }}" {% if filters.originFacilityId == f._id | string %}selected{% endif %}>{{ f.facilityCode }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="col-md-2">
+          <label class="form-label small">Destination</label>
+          <select class="form-select form-select-sm" name="destinationFacilityId">
+            <option value="">All</option>
+            {% for f in active_facilities %}
+            <option value="{{ f._id }}" {% if filters.destinationFacilityId == f._id | string %}selected{% endif %}>{{ f.facilityCode }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="col-md-2">
+          <label class="form-label small">Sort By</label>
+          <select class="form-select form-select-sm" name="sortBy">
+            <option value="shipmentNo" {% if sort_by == 'shipmentNo' %}selected{% endif %}>Shipment No</option>
+            <option value="createdAt" {% if sort_by == 'createdAt' %}selected{% endif %}>Created</option>
+            <option value="servicePriority" {% if sort_by == 'servicePriority' %}selected{% endif %}>Service Priority</option>
+            <option value="isAdr" {% if sort_by == 'isAdr' %}selected{% endif %}>ADR</option>
+          </select>
+        </div>
+        <div class="col-md-2">
+          <label class="form-label small">Direction</label>
+          <select class="form-select form-select-sm" name="sortDir">
+            <option value="asc" {% if sort_dir == 'asc' %}selected{% endif %}>Asc</option>
+            <option value="desc" {% if sort_dir == 'desc' %}selected{% endif %}>Desc</option>
+          </select>
+        </div>
+      </div>
+      <div class="mt-3 d-flex gap-2">
+        <button class="btn btn-sm btn-primary" type="submit"><i class="bi bi-search me-1"></i>Apply</button>
+        <a class="btn btn-sm btn-outline-secondary" href="{{ url_for('shipments.shipment_list') }}">Reset</a>
+      </div>
+    </form>
+  </div>
+</div>
+
+<div class="card border-0 shadow-sm">
+  <div class="card-header bg-white d-flex justify-content-between align-items-center py-2">
+    <span class="fw-semibold"><i class="bi bi-table me-2 text-primary"></i>Shipments</span>
+    <span class="text-muted small">{{ shipments | length }} shown</span>
+  </div>
+  {% if shipments %}
+  <div class="table-responsive">
+    <table class="table table-sm align-middle mb-0">
+      <thead class="table-light">
+        <tr>
+          <th>Shipment</th>
+          <th>Origin</th>
+          <th>Destination</th>
+          <th>Service</th>
+          <th>ADR</th>
+          <th>ADR Class</th>
+          <th>Dedicated</th>
+          <th>Transport Profile</th>
+          <th>Parcels</th>
+          <th>Weight (kg)</th>
+          <th>State</th>
+          <th class="text-end">Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for s in shipments %}
+        <tr class="{% if not s.transportProfileStatus %}table-light{% elif s.transportProfileStatus == 'RESTRICTED' %}table-danger{% elif s.transportProfileStatus == 'DEDICATED_HANDLING' %}table-warning{% endif %}">
+          <td class="font-monospace fw-semibold">{{ s.shipmentNo }}</td>
+          <td>{% if s._originFacility %}<span class="font-monospace">{{ s._originFacility.facilityCode }}</span>{% else %}—{% endif %}</td>
+          <td>{% if s._destinationFacility %}<span class="font-monospace">{{ s._destinationFacility.facilityCode }}</span>{% else %}—{% endif %}</td>
+          <td><span class="badge bg-primary-subtle text-primary-emphasis">{{ s.servicePriority }}</span></td>
+          <td>{% if s.isAdr %}<span class="badge bg-warning-subtle text-warning-emphasis">Yes</span>{% else %}<span class="text-muted">No</span>{% endif %}</td>
+          <td>{{ s.adrClass or '—' }}</td>
+          <td>{% if s.requiresDedicatedVehicle %}<span class="badge bg-danger">Yes</span>{% else %}<span class="text-muted">No</span>{% endif %}</td>
+          <td><span class="badge bg-{{ status_color.get(s.transportProfileStatus, 'secondary') }}-subtle text-{{ status_color.get(s.transportProfileStatus, 'secondary') }}-emphasis">{{ s.transportProfileStatus | replace('_', ' ') | title }}</span></td>
+          <td>{{ s.declaredParcelCount if s.declaredParcelCount is not none else '—' }}</td>
+          <td>{{ '%.2f'|format(s.declaredWeightKg) if s.declaredWeightKg is not none else '—' }}</td>
+          <td>{{ s.status or '—' }}</td>
+          <td class="text-end">
+            <a href="{{ url_for('shipments.shipment_detail', shipment_id=s._id) }}" class="btn btn-sm btn-outline-secondary" title="View"><i class="bi bi-eye"></i></a>
+            <a href="{{ url_for('shipments.shipment_edit', shipment_id=s._id) }}" class="btn btn-sm btn-outline-primary ms-1" title="Edit"><i class="bi bi-pencil"></i></a>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <div class="card-body text-center text-muted py-4">
+    <i class="bi bi-box fs-2"></i>
+    <p class="mt-2 mb-0">No shipments match current filters.</p>
+  </div>
+  {% endif %}
+</div>
+
+{% endblock %}

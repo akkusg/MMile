@@ -1,0 +1,434 @@
+{% extends "base.html" %}
+{% block title %}Network Control Tower - Middle Mile{% endblock %}
+
+{% block content %}
+{% set risk_badge = {
+  'NONE': 'secondary',
+  'LOW': 'info',
+  'MEDIUM': 'warning',
+  'HIGH': 'danger',
+  'CRITICAL': 'dark'
+} %}
+{% set stress_badge = {
+  'NORMAL': 'secondary',
+  'WATCH': 'warning',
+  'STRESSED': 'danger',
+  'CRITICAL': 'dark'
+} %}
+
+<div class="page-header d-flex justify-content-between align-items-center flex-wrap gap-2">
+  <div>
+    <h1 class="h4 mb-0"><i class="bi bi-broadcast-pin me-2 text-primary"></i>Network Control Tower</h1>
+    <div class="small text-muted">Unified planning, execution, risk, and intervention visibility across the network.</div>
+  </div>
+  <div class="small text-muted">Last updated: {{ last_updated.strftime('%Y-%m-%d %H:%M:%S') if last_updated else '-' }} UTC</div>
+</div>
+
+<div class="row g-3 mb-4">
+  <div class="col-6 col-md-3 col-xl-2"><div class="card border-0 shadow-sm h-100"><div class="card-body"><div class="text-muted small">Active Trips</div><div class="h4 mb-0">{{ summary.activeTrips }}</div></div></div></div>
+  <div class="col-6 col-md-3 col-xl-2"><div class="card border-0 shadow-sm h-100"><div class="card-body"><div class="text-muted small">In Transit</div><div class="h4 mb-0">{{ summary.inTransitTrips }}</div></div></div></div>
+  <div class="col-6 col-md-3 col-xl-2"><div class="card border-0 shadow-sm h-100"><div class="card-body"><div class="text-muted small">Trips At Risk</div><div class="h4 mb-0 text-danger">{{ summary.tripsAtRisk }}</div></div></div></div>
+  <div class="col-6 col-md-3 col-xl-2"><div class="card border-0 shadow-sm h-100"><div class="card-body"><div class="text-muted small">Delayed/Severe</div><div class="h4 mb-0 text-danger">{{ summary.delayedTrips }}</div></div></div></div>
+  <div class="col-6 col-md-3 col-xl-2"><div class="card border-0 shadow-sm h-100"><div class="card-body"><div class="text-muted small">Shortage/Conflict</div><div class="h4 mb-0 text-warning">{{ summary.shortageOrConflictTrips }}</div></div></div></div>
+  <div class="col-6 col-md-3 col-xl-2"><div class="card border-0 shadow-sm h-100"><div class="card-body"><div class="text-muted small">Reconciliation Disc.</div><div class="h4 mb-0 text-danger">{{ summary.reconciliationDiscrepancyTrips }}</div></div></div></div>
+</div>
+
+<div class="row g-3 mb-4">
+  <div class="col-md-4"><div class="card border-0 shadow-sm h-100"><div class="card-body"><div class="text-muted small">Open Critical Exceptions</div><div class="h4 mb-0 text-danger">{{ summary.openCriticalExceptions }}</div></div></div></div>
+  <div class="col-md-4"><div class="card border-0 shadow-sm h-100"><div class="card-body"><div class="text-muted small">Open Recovery Actions</div><div class="h4 mb-0 text-warning">{{ summary.openRecoveryActions }}</div></div></div></div>
+  <div class="col-md-4"><div class="card border-0 shadow-sm h-100"><div class="card-body"><div class="text-muted small">Recovery Effectiveness</div><div class="h4 mb-0">{{ summary.recoveryEffectivenessRate }}%</div><div class="small text-muted">Follow-up needed: {{ summary.recoveryFollowUpNeeded }}</div></div></div></div>
+  <div class="col-md-4"><div class="card border-0 shadow-sm h-100"><div class="card-body"><div class="text-muted small">Freeze-Sensitive + Unresolved</div><div class="h4 mb-0 text-warning">{{ summary.freezeSensitiveUnresolvedTrips }}</div></div></div></div>
+  <div class="col-md-4"><div class="card border-0 shadow-sm h-100"><div class="card-body"><div class="text-muted small">Stressed Facilities</div><div class="h4 mb-0 text-danger">{{ summary.stressedFacilities }}</div></div></div></div>
+  <div class="col-md-4"><div class="card border-0 shadow-sm h-100"><div class="card-body"><div class="text-muted small">Avg Recovery Resolution</div><div class="h4 mb-0 text-primary">{{ summary.recoveryAvgResolutionMinutes if summary.recoveryAvgResolutionMinutes is not none else '-' }}m</div></div></div></div>
+</div>
+
+<div class="card border-0 shadow-sm mb-4">
+  <div class="card-header bg-white fw-semibold py-2 small"><i class="bi bi-funnel me-2 text-primary"></i>Trip Risk Filters</div>
+  <div class="card-body py-2">
+    <form method="GET" action="{{ url_for('control_tower.index') }}" class="row g-2 align-items-end small">
+      <div class="col-md-2">
+        <label class="form-label mb-1">Trip Status</label>
+        <select class="form-select form-select-sm" name="tripStatus">
+          <option value="">All</option>
+          {% for val in options.tripStatuses %}
+          <option value="{{ val }}" {% if filters.tripStatus == val %}selected{% endif %}>{{ val }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="col-md-2">
+        <label class="form-label mb-1">Live Status</label>
+        <select class="form-select form-select-sm" name="liveExecutionStatus">
+          <option value="">All</option>
+          {% for val in options.liveExecutionStatuses %}
+          <option value="{{ val }}" {% if filters.liveExecutionStatus == val %}selected{% endif %}>{{ val }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="col-md-2">
+        <label class="form-label mb-1">Origin</label>
+        <select class="form-select form-select-sm" name="originFacilityId">
+          <option value="">All</option>
+          {% for fac in options.origins %}
+          <option value="{{ fac._id }}" {% if filters.originFacilityId == fac._id | string %}selected{% endif %}>{{ fac.facilityCode }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="col-md-2">
+        <label class="form-label mb-1">Destination</label>
+        <select class="form-select form-select-sm" name="destinationFacilityId">
+          <option value="">All</option>
+          {% for fac in options.destinations %}
+          <option value="{{ fac._id }}" {% if filters.destinationFacilityId == fac._id | string %}selected{% endif %}>{{ fac.facilityCode }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="col-md-2">
+        <label class="form-label mb-1">Vehicle Planning State</label>
+        <select class="form-select form-select-sm" name="vehiclePlanningState">
+          <option value="">All</option>
+          {% for val in options.vehiclePlanningStates %}
+          <option value="{{ val }}" {% if filters.vehiclePlanningState == val %}selected{% endif %}>{{ val }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="col-md-2">
+        <label class="form-label mb-1">Exceptions</label>
+        <select class="form-select form-select-sm" name="exceptionPresence">
+          <option value="" {% if not filters.exceptionPresence %}selected{% endif %}>All</option>
+          <option value="with" {% if filters.exceptionPresence == 'with' %}selected{% endif %}>With Open Exception</option>
+          <option value="without" {% if filters.exceptionPresence == 'without' %}selected{% endif %}>Without Open Exception</option>
+        </select>
+      </div>
+      <div class="col-md-2">
+        <label class="form-label mb-1">Sort By</label>
+        <select class="form-select form-select-sm" name="sortBy">
+          <option value="riskSeverity" {% if filters.sortBy == 'riskSeverity' %}selected{% endif %}>Risk Severity</option>
+          <option value="plannedDepartureAt" {% if filters.sortBy == 'plannedDepartureAt' %}selected{% endif %}>Planned Departure</option>
+          <option value="plannedArrivalAt" {% if filters.sortBy == 'plannedArrivalAt' %}selected{% endif %}>Planned Arrival</option>
+          <option value="createdAt" {% if filters.sortBy == 'createdAt' %}selected{% endif %}>Created At</option>
+          <option value="liveExecutionStatus" {% if filters.sortBy == 'liveExecutionStatus' %}selected{% endif %}>Live Status</option>
+        </select>
+      </div>
+      <div class="col-md-2">
+        <label class="form-label mb-1">Direction</label>
+        <select class="form-select form-select-sm" name="sortDir">
+          <option value="desc" {% if filters.sortDir == 'desc' %}selected{% endif %}>Desc</option>
+          <option value="asc" {% if filters.sortDir == 'asc' %}selected{% endif %}>Asc</option>
+        </select>
+      </div>
+      <div class="col-md-4 d-flex gap-3 align-items-center">
+        <div class="form-check">
+          <input class="form-check-input" type="checkbox" name="atRiskOnly" value="1" id="atRiskOnly" {% if filters.atRiskOnly %}checked{% endif %}>
+          <label class="form-check-label" for="atRiskOnly">At-risk only</label>
+        </div>
+        <div class="form-check">
+          <input class="form-check-input" type="checkbox" name="freezeSensitiveOnly" value="1" id="freezeSensitiveOnly" {% if filters.freezeSensitiveOnly %}checked{% endif %}>
+          <label class="form-check-label" for="freezeSensitiveOnly">Freeze-sensitive only</label>
+        </div>
+      </div>
+      <div class="col-md-8 d-flex gap-2">
+        <button class="btn btn-sm btn-primary" type="submit">Apply</button>
+        <a class="btn btn-sm btn-outline-secondary" href="{{ url_for('control_tower.index') }}">Reset</a>
+        <a class="btn btn-sm btn-outline-secondary" href="{{ url_for('dispatch.trip_board') }}">Dispatch Board</a>
+        <a class="btn btn-sm btn-outline-secondary" href="{{ url_for('hub_ops.inbound_board') }}">Inbound Board</a>
+        <a class="btn btn-sm btn-outline-secondary" href="{{ url_for('hub_ops.outbound_board') }}">Outbound Board</a>
+      </div>
+    </form>
+  </div>
+</div>
+
+<div class="card border-0 shadow-sm mb-4">
+  <div class="card-header bg-white fw-semibold py-2 small"><i class="bi bi-exclamation-diamond me-2 text-primary"></i>Active Trip Risk Board</div>
+  <div class="table-responsive">
+    <table class="table table-sm align-middle mb-0">
+      <thead class="table-light">
+        <tr>
+          <th>Trip</th>
+          <th>Origin</th>
+          <th>Destination</th>
+          <th>Status</th>
+          <th>Live</th>
+          <th>Departure</th>
+          <th>Arrival</th>
+          <th>Vehicle</th>
+          <th>Readiness</th>
+          <th>Reconciliation</th>
+          <th>Exceptions</th>
+          <th>Position</th>
+          <th>Lane</th>
+          <th>Planning</th>
+          <th>Handoff</th>
+          <th>Risk</th>
+          <th>Intervention</th>
+          <th>Recovery</th>
+          <th class="text-end">Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for row in trip_rows %}
+        <tr>
+          <td class="font-monospace"><a class="text-decoration-none" href="{{ url_for('dispatch.trip_detail', trip_id=row.tripId) }}">{{ row.tripCode }}</a></td>
+          <td>{% if row.originFacility %}<a class="text-decoration-none font-monospace" href="{{ url_for('network.facility_detail', facility_id=row.originFacility._id) }}">{{ row.originFacility.facilityCode }}</a>{% else %}-{% endif %}</td>
+          <td>{% if row.destinationFacility %}<a class="text-decoration-none font-monospace" href="{{ url_for('network.facility_detail', facility_id=row.destinationFacility._id) }}">{{ row.destinationFacility.facilityCode }}</a>{% else %}-{% endif %}</td>
+          <td><span class="badge bg-light text-dark border">{{ row.status }}</span></td>
+          <td><span class="badge bg-light text-dark border">{{ row.liveExecutionStatus or '-' }}</span></td>
+          <td>{{ row.plannedDepartureAt.strftime('%m-%d %H:%M') if row.plannedDepartureAt else '-' }}</td>
+          <td>{{ row.plannedArrivalAt.strftime('%m-%d %H:%M') if row.plannedArrivalAt else '-' }}</td>
+          <td>
+            <span class="badge bg-{{ 'danger' if row.vehiclePlanningState in ['SHORTAGE','NO_VEHICLE','CONFLICT'] else 'secondary' }}">{{ row.vehiclePlanningState }}</span>
+            <div class="small text-muted font-monospace">{{ row.reservedVehicleCode or '-' }}</div>
+          </td>
+          <td>{{ row.readinessStatus }}</td>
+          <td>
+            {% if row.reconciliationDiscrepancy %}
+            <span class="badge bg-danger">DISCREPANCY</span>
+            {% else %}
+            <span class="badge bg-light text-dark border">{{ row.reconciliationStatus }}</span>
+            {% endif %}
+          </td>
+          <td>
+            {% if row.criticalOpenExceptionCount > 0 %}
+            <span class="badge bg-danger">{{ row.openExceptionCount }} ({{ row.criticalOpenExceptionCount }} critical)</span>
+            {% elif row.openExceptionCount > 0 %}
+            <span class="badge bg-warning text-dark">{{ row.openExceptionCount }}</span>
+            {% else %}
+            <span class="text-muted">0</span>
+            {% endif %}
+          </td>
+          <td>
+            {% if row.latestPositionAt %}
+              {{ row.latestPositionAt.strftime('%m-%d %H:%M') }}
+            {% else %}
+              <span class="text-muted">-</span>
+            {% endif %}
+          </td>
+          <td>
+            {% if row.lane %}
+            <a class="font-monospace text-decoration-none" href="{{ url_for('network.lane_detail', lane_id=row.lane._id) }}">{{ row.lane.laneCode }}</a>
+            {% else %}
+            <span class="text-muted">-</span>
+            {% endif %}
+          </td>
+          <td>
+            <span class="badge bg-light text-dark border">{{ row.planningSource }}</span>
+            {% if row.freezeSensitive %}<div class="small text-warning">Freeze: {{ row.freezeState }}</div>{% endif %}
+            {% if row.planningWarnings %}<div class="small text-muted">{{ row.planningWarnings | length }} warning(s)</div>{% endif %}
+          </td>
+          <td><span class="badge bg-light text-dark border">{{ row.opsHandoffStatus }}</span></td>
+          <td>
+            <span class="badge bg-{{ risk_badge.get(row.riskLevel, 'secondary') }}">{{ row.riskLevel }}</span>
+            <div class="small text-muted">{{ row.riskReason }}</div>
+          </td>
+          <td>
+            <span class="badge bg-{{ 'danger' if row.interventionPriority == 'URGENT' else 'warning text-dark' if row.interventionPriority == 'ACTION' else 'secondary' }}">{{ row.interventionPriority }}</span>
+            <div class="small text-muted">{{ row.primaryIntervention }}</div>
+          </td>
+          <td>
+            {% if row.openRecoveryActionCount > 0 %}
+            <span class="badge bg-warning text-dark">{{ row.openRecoveryActionCount }} open</span>
+            {% else %}
+            <span class="text-muted">0</span>
+            {% endif %}
+          </td>
+          <td class="text-end">
+            <div class="btn-group btn-group-sm">
+              <a class="btn btn-outline-primary" href="{{ url_for('dispatch.trip_detail', trip_id=row.tripId) }}">Trip</a>
+              <a class="btn btn-outline-warning" href="{{ url_for('recovery_actions.new_action', source='CONTROL_TOWER', tripId=row.tripId, facilityId=row.originFacility._id if row.originFacility else '', laneId=row.lane._id if row.lane else '', riskLevel=row.riskLevel, riskReason=row.riskReason, actionType='HOLD_DELAY', priority='HIGH', title='Intervene for ' ~ row.tripCode) }}">Recover</a>
+              <a class="btn btn-outline-secondary" href="{{ url_for('dispatch.trip_board') }}">Board</a>
+              <a class="btn btn-outline-secondary" href="{{ url_for('exceptions.index') }}">Exceptions</a>
+            </div>
+          </td>
+        </tr>
+        {% else %}
+        <tr><td colspan="19" class="text-center text-muted py-4">No trips match current filters.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<div class="row g-4 mb-4">
+  <div class="col-lg-7">
+    <div class="card border-0 shadow-sm h-100">
+      <div class="card-header bg-white fw-semibold py-2 small"><i class="bi bi-building me-2 text-primary"></i>Facility Stress Summary</div>
+      <div class="table-responsive">
+        <table class="table table-sm align-middle mb-0">
+          <thead class="table-light">
+            <tr>
+              <th>Facility</th>
+              <th class="text-end">Inbound</th>
+              <th class="text-end">Outbound</th>
+              <th class="text-end">Await Dock</th>
+              <th class="text-end">Unloading</th>
+              <th class="text-end">Ready Not Handoff</th>
+              <th class="text-end">Gate Occ.</th>
+              <th class="text-end">Exceptions</th>
+              <th class="text-end">Disc.</th>
+              <th class="text-end">Shortage</th>
+              <th class="text-end">At Risk</th>
+              <th class="text-end">Recovery</th>
+              <th>Stress</th>
+              <th class="text-end">Action</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for row in facility_rows %}
+            <tr>
+              <td>{% if row.facility %}<a class="text-decoration-none font-monospace" href="{{ url_for('network.facility_detail', facility_id=row.facility._id) }}">{{ row.facility.facilityCode }}</a>{% else %}-{% endif %}</td>
+              <td class="text-end">{{ row.inboundActive }}</td>
+              <td class="text-end">{{ row.outboundActive }}</td>
+              <td class="text-end">{{ row.awaitingDock }}</td>
+              <td class="text-end">{{ row.unloading }}</td>
+              <td class="text-end">{{ row.readyNotHandoff }}</td>
+              <td class="text-end">{{ '%.0f'|format((row.gateOccupancyRatio or 0) * 100) }}%</td>
+              <td class="text-end">{{ row.openExceptionCount }}</td>
+              <td class="text-end">{{ row.reconciliationDiscrepancyCount }}</td>
+              <td class="text-end">{{ row.shortageTripCount }}</td>
+              <td class="text-end">{{ row.atRiskTripCount }}</td>
+              <td class="text-end">{{ row.openRecoveryActionCount }}</td>
+              <td><span class="badge bg-{{ stress_badge.get(row.stressLevel, 'secondary') }}">{{ row.stressLevel }}</span></td>
+              <td class="text-end">{% if row.facility %}<a class="btn btn-sm btn-outline-warning" href="{{ url_for('recovery_actions.new_action', source='CONTROL_TOWER_FACILITY', facilityId=row.facility._id, riskLevel='HIGH' if row.stressLevel in ['STRESSED','CRITICAL'] else 'MEDIUM', actionType='OVERFLOW_MANUAL', priority='HIGH' if row.stressLevel in ['STRESSED','CRITICAL'] else 'MEDIUM', title='Facility intervention for ' ~ row.facility.facilityCode) }}">Recover</a>{% else %}-{% endif %}</td>
+            </tr>
+            {% else %}
+            <tr><td colspan="14" class="text-center text-muted py-3">No facility pressure data available.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <div class="col-lg-5">
+    <div class="card border-0 shadow-sm h-100">
+      <div class="card-header bg-white fw-semibold py-2 small"><i class="bi bi-signpost-2 me-2 text-primary"></i>Lane Pressure View</div>
+      <div class="table-responsive">
+        <table class="table table-sm align-middle mb-0">
+          <thead class="table-light">
+            <tr>
+              <th>Lane</th>
+              <th class="text-end">Active</th>
+              <th class="text-end">At Risk</th>
+              <th class="text-end">Shortage</th>
+              <th class="text-end">Disc.</th>
+              <th class="text-end">Exc.</th>
+              <th class="text-end">Feedback</th>
+              <th class="text-end">Recovery</th>
+              <th class="text-end">Action</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for row in lane_rows %}
+            <tr>
+              <td>
+                {% if row.lane %}
+                <a class="font-monospace text-decoration-none" href="{{ url_for('network.lane_detail', lane_id=row.lane._id) }}">{{ row.lane.laneCode }}</a>
+                <div class="small text-muted">{{ row.origin.facilityCode if row.origin else '-' }} -> {{ row.destination.facilityCode if row.destination else '-' }}</div>
+                {% else %}
+                -
+                {% endif %}
+              </td>
+              <td class="text-end">{{ row.activeTrips }}</td>
+              <td class="text-end">{{ row.atRiskTrips }}</td>
+              <td class="text-end">{{ row.shortageTrips }}</td>
+              <td class="text-end">{{ row.discrepancyCount }}</td>
+              <td class="text-end">{{ row.exceptionCount }}</td>
+              <td class="text-end">{{ row.feedbackWarningCount }}</td>
+              <td class="text-end">{{ row.openRecoveryActionCount }}</td>
+              <td class="text-end">{% if row.lane %}<a class="btn btn-sm btn-outline-warning" href="{{ url_for('recovery_actions.new_action', source='CONTROL_TOWER_LANE', laneId=row.lane._id, facilityId=row.origin._id if row.origin else '', riskLevel='MEDIUM', actionType='HOLD_DELAY', priority='MEDIUM', title='Lane intervention for ' ~ row.lane.laneCode) }}">Recover</a>{% else %}-{% endif %}</td>
+            </tr>
+            {% else %}
+            <tr><td colspan="9" class="text-center text-muted py-3">No lane pressure signals available.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="row g-4 mb-4">
+  <div class="col-lg-6">
+    <div class="card border-0 shadow-sm h-100">
+      <div class="card-header bg-white fw-semibold py-2 small"><i class="bi bi-graph-up-arrow me-2 text-primary"></i>Recovery Effectiveness by Type</div>
+      <div class="table-responsive">
+        <table class="table table-sm align-middle mb-0">
+          <thead class="table-light">
+            <tr>
+              <th>Type</th>
+              <th class="text-end">Total</th>
+              <th class="text-end">Resolved</th>
+              <th class="text-end">Stabilized</th>
+              <th class="text-end">Failed</th>
+              <th class="text-end">Partial/Reopen</th>
+              <th class="text-end">Rate</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for row in recovery_effectiveness.byActionType %}
+            <tr>
+              <td>{{ row.actionType }}</td>
+              <td class="text-end">{{ row.total }}</td>
+              <td class="text-end text-success">{{ row.resolved }}</td>
+              <td class="text-end text-success">{{ row.stabilized }}</td>
+              <td class="text-end text-danger">{{ row.failed }}</td>
+              <td class="text-end text-warning">{{ row.followUp }}</td>
+              <td class="text-end">{{ row.effectivenessRate }}%</td>
+            </tr>
+            {% else %}
+            <tr><td colspan="7" class="text-center text-muted py-3">No recovery outcomes recorded yet.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <div class="col-lg-6">
+    <div class="card border-0 shadow-sm h-100">
+      <div class="card-header bg-white fw-semibold py-2 small"><i class="bi bi-lightbulb me-2 text-primary"></i>Recovery Insights</div>
+      <div class="card-body small">
+        <ul class="mb-3">
+          {% for item in recovery_insights %}
+          <li>{{ item }}</li>
+          {% else %}
+          <li class="text-muted">No actionable insight generated yet.</li>
+          {% endfor %}
+        </ul>
+        <div class="fw-semibold mb-1">Recurring Patterns</div>
+        <div class="table-responsive">
+          <table class="table table-sm align-middle mb-0">
+            <thead class="table-light">
+              <tr>
+                <th>Type</th>
+                <th>Source</th>
+                <th class="text-end">Total</th>
+                <th class="text-end">Issue Outcomes</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for row in recovery_effectiveness.recurringPatterns %}
+              <tr>
+                <td>{{ row.actionType }}</td>
+                <td>{{ row.sourceContext }}</td>
+                <td class="text-end">{{ row.total }}</td>
+                <td class="text-end text-warning">{{ row.failed + row.followUp }}</td>
+              </tr>
+              {% else %}
+              <tr><td colspan="4" class="text-center text-muted py-2">No recurring poor-outcome pattern.</td></tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="card border-0 shadow-sm">
+  <div class="card-header bg-white fw-semibold py-2 small"><i class="bi bi-info-circle me-2 text-primary"></i>Legend</div>
+  <div class="card-body small">
+    <div class="mb-2">Risk: {% for level in risk_legend %}<span class="badge bg-{{ risk_badge.get(level, 'secondary') }} me-1">{{ level }}</span>{% endfor %}</div>
+    <div>Facility stress: {% for level in stress_legend %}<span class="badge bg-{{ stress_badge.get(level, 'secondary') }} me-1">{{ level }}</span>{% endfor %}</div>
+  </div>
+</div>
+{% endblock %}

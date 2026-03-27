@@ -194,6 +194,7 @@
           <a class="quick-link" href="{{ url_for('hub_ops.unload_scan_launcher') }}"><i class="bi bi-upc-scan me-1"></i> Inbound Scan</a>
           <a class="quick-link" href="{{ url_for('hub_ops.load_scan_launcher') }}"><i class="bi bi-upc-scan me-1"></i> Outbound Scan</a>
           <a class="quick-link" href="{{ url_for('hub_ops.exception_overflow_scan') }}"><i class="bi bi-exclamation-octagon me-1"></i> Exception / Overflow</a>
+          <a class="quick-link" href="{{ url_for('economics.index') }}"><i class="bi bi-cash-coin me-1"></i> Cost &amp; Economics</a>
         </div>
       </div>
     </div>
@@ -359,6 +360,56 @@
           <div class="small text-muted mt-1">Scan-first execution workflows</div>
         </div>
         <i class="bi bi-building fs-3 text-warning"></i>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="card border-0 shadow-sm mb-4">
+  <div class="card-header bg-white d-flex justify-content-between align-items-center py-2">
+    <span class="fw-semibold"><i class="bi bi-broadcast-pin me-2 text-primary"></i>Control Tower Preview</span>
+    <a href="{{ url_for('control_tower.index') }}" class="btn btn-sm btn-outline-primary">Open Full Control Tower</a>
+  </div>
+  <div class="card-body">
+    <div class="row g-3 mb-3">
+      <div class="col-md-4"><div class="border rounded p-2 bg-light-subtle"><div class="text-muted small">At-Risk Trips</div><div class="h5 mb-0 text-danger">{{ control_tower_preview.atRiskTrips if control_tower_preview else 0 }}</div></div></div>
+      <div class="col-md-4"><div class="border rounded p-2 bg-light-subtle"><div class="text-muted small">Open Critical Exceptions</div><div class="h5 mb-0 text-danger">{{ control_tower_preview.openCriticalExceptions if control_tower_preview else 0 }}</div></div></div>
+      <div class="col-md-4"><div class="border rounded p-2 bg-light-subtle"><div class="text-muted small">Critical Facilities</div><div class="h5 mb-0 text-danger">{{ (control_tower_preview.criticalFacilities | length) if control_tower_preview else 0 }}</div></div></div>
+    </div>
+    <div class="row g-3">
+      <div class="col-lg-8">
+        <div class="small fw-semibold mb-2">Top 5 At-Risk Trips</div>
+        <div class="table-responsive">
+          <table class="table table-sm align-middle mb-0">
+            <thead class="table-light"><tr><th>Trip</th><th>Route</th><th>Risk</th><th>Reason</th><th>Intervention</th></tr></thead>
+            <tbody>
+              {% for row in control_tower_preview.topTrips if control_tower_preview %}
+              <tr>
+                <td><a class="font-monospace text-decoration-none" href="{{ url_for('dispatch.trip_detail', trip_id=row.tripId) }}">{{ row.tripCode }}</a></td>
+                <td class="small">{{ row.originFacility.facilityCode if row.originFacility else '-' }} -> {{ row.destinationFacility.facilityCode if row.destinationFacility else '-' }}</td>
+                <td><span class="badge bg-{{ 'dark' if row.riskLevel == 'CRITICAL' else 'danger' if row.riskLevel == 'HIGH' else 'warning text-dark' if row.riskLevel == 'MEDIUM' else 'secondary' }}">{{ row.riskLevel }}</span></td>
+                <td class="small text-muted">{{ row.riskReason }}</td>
+                <td class="small">{{ row.primaryIntervention }}</td>
+              </tr>
+              {% else %}
+              <tr><td colspan="5" class="text-center text-muted py-2">No at-risk trips right now.</td></tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </div>
+      <div class="col-lg-4">
+        <div class="small fw-semibold mb-2">Critical Facilities</div>
+        <ul class="list-group list-group-flush">
+          {% for f in control_tower_preview.criticalFacilities if control_tower_preview %}
+          <li class="list-group-item px-0 d-flex justify-content-between align-items-center">
+            <a class="font-monospace text-decoration-none" href="{{ url_for('network.facility_detail', facility_id=f.facility._id) }}">{{ f.facility.facilityCode if f.facility else '-' }}</a>
+            <span class="badge bg-dark">{{ f.stressLevel }}</span>
+          </li>
+          {% else %}
+          <li class="list-group-item px-0 text-muted">No critical facility currently flagged.</li>
+          {% endfor %}
+        </ul>
       </div>
     </div>
   </div>

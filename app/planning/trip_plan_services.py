@@ -13,6 +13,22 @@ from app.network import services as facility_svc
 from app.planning import cycle_services as cycle_svc
 
 
+_PRE_APPROVAL_EDITABLE_STATUSES = {
+    TripPlanStatus.DRAFT.value,
+    TripPlanStatus.SYSTEM_PROPOSED.value,
+    TripPlanStatus.PLANNER_ADJUSTED.value,
+}
+
+_REVIEWABLE_STATUSES = set(_PRE_APPROVAL_EDITABLE_STATUSES)
+
+_TERMINAL_STATUSES = {
+    TripPlanStatus.REJECTED.value,
+    TripPlanStatus.CONVERTED.value,
+    TripPlanStatus.PUBLISHED.value,
+    TripPlanStatus.CANCELLED.value,
+}
+
+
 # ──────────────────────────────────────────────────────────────
 # Queries
 # ──────────────────────────────────────────────────────────────
@@ -128,6 +144,18 @@ def update_trip_plan(plan_id: str, data: dict, user_id=None) -> None:
     if plan is None:
         raise ValidationError("Trip plan not found.")
 
+    current_status = str(plan.get("status") or "")
+    if current_status not in _PRE_APPROVAL_EDITABLE_STATUSES:
+        raise ValidationError(
+            "This trip proposal is locked. Only pre-approval proposals can be edited directly."
+        )
+
+    requested_status = str(data.get("status") or "")
+    if requested_status and requested_status not in _PRE_APPROVAL_EDITABLE_STATUSES:
+        raise ValidationError(
+            "Use review actions to approve, reject, or convert this trip proposal."
+        )
+
     _validate_trip_plan_data(data)
 
     normalized = data["tripPlanCode"].strip().upper()
@@ -136,7 +164,13 @@ def update_trip_plan(plan_id: str, data: dict, user_id=None) -> None:
         raise ValidationError(f"Trip plan code '{normalized}' is already in use.")
 
     update_fields = _build_trip_plan_doc(data)
+    if current_status == TripPlanStatus.SYSTEM_PROPOSED.value:
+        update_fields["status"] = TripPlanStatus.PLANNER_ADJUSTED.value
     update_fields.update(update_timestamp())
+    update_fields["plannerAdjustedFlag"] = True
+    update_fields["plannerAdjustedBy"] = user_id
+    update_fields["plannerAdjustedAt"] = datetime.utcnow()
+    update_fields["plannerInterventionState"] = "PLANNER_ADJUSTED"
 
     db = get_db()
     db.trip_plans.update_one({"_id": plan["_id"]}, {"$set": update_fields})
@@ -148,6 +182,220 @@ def update_trip_plan(plan_id: str, data: dict, user_id=None) -> None:
         user_id=user_id,
         details={"tripPlanCode": normalized},
     )
+
+
+def is_trip_plan_editable(plan: dict | None) -> bool:
+    if not plan:
+        return False
+    return str(plan.get("status") or "") in _PRE_APPROVAL_EDITABLE_STATUSES
+
+
+def get_review_action_state(plan: dict | None) -> dict:
+    if not plan:
+        return {
+            "canEdit": False,
+            "canApprove": False,
+            "canReject": False,
+            "canSendBack": False,
+            "canConvert": False,
+            "blockers": ["Trip proposal not found."],
+        }
+
+    status = str(plan.get("status") or "")
+    blockers = []
+    if plan.get("compatibilityStatus") == "BLOCKED":
+        blockers.append("Compatibility is blocked; review split and handling constraints.")
+    if plan.get("laneResolvedFlag") is False:
+        blockers.append("Lane is unresolved.")
+
+    return {
+        "canEdit": status in _PRE_APPROVAL_EDITABLE_STATUSES,
+        "canApprove": status in _REVIEWABLE_STATUSES and not blockers,
+        "canReject": status not in _TERMINAL_STATUSES,
+        "canSendBack": status not in _TERMINAL_STATUSES,
+        "canConvert": status == TripPlanStatus.APPROVED.value,
+        "blockers": blockers,
+    }
+
+
+def apply_review_action(plan_id: str, action: str, note: str | None = None, user_id=None) -> dict:
+    plan = get_trip_plan(plan_id)
+    if plan is None:
+        raise ValidationError("Trip plan not found.")
+
+    normalized_action = str(action or "").strip().lower()
+    if normalized_action not in {"approve", "reject", "send_back"}:
+        raise ValidationError("Invalid review action.")
+
+    state = get_review_action_state(plan)
+    if normalized_action == "approve" and not state["canApprove"]:
+        blockers = "; ".join(state["blockers"]) if state["blockers"] else "Not in approvable status."
+        raise ValidationError(f"Trip proposal cannot be approved. {blockers}")
+    if normalized_action == "reject" and not state["canReject"]:
+        raise ValidationError("Trip proposal cannot be rejected from its current status.")
+    if normalized_action == "send_back" and not state["canSendBack"]:
+        raise ValidationError("Trip proposal cannot be sent back from its current status.")
+
+    now = datetime.utcnow()
+    current_status = str(plan.get("status") or "")
+
+    if normalized_action == "approve":
+        target_status = TripPlanStatus.APPROVED.value
+    elif normalized_action == "reject":
+        target_status = TripPlanStatus.REJECTED.value
+    else:
+        target_status = TripPlanStatus.PLANNER_ADJUSTED.value
+
+    event = {
+        "action": normalized_action,
+        "fromStatus": current_status,
+        "toStatus": target_status,
+        "note": (note or "").strip() or None,
+        "at": now,
+        "by": user_id,
+    }
+
+    set_fields = {
+        "status": target_status,
+        "updatedAt": now,
+        "latestReviewAction": normalized_action,
+        "latestReviewNote": event["note"],
+        "latestReviewAt": now,
+    }
+    if normalized_action == "approve":
+        set_fields["approvedAt"] = now
+        set_fields["approvedBy"] = user_id
+    if normalized_action == "reject":
+        set_fields["rejectedAt"] = now
+        set_fields["rejectedBy"] = user_id
+
+    db = get_db()
+    db.trip_plans.update_one(
+        {"_id": plan["_id"]},
+        {
+            "$set": set_fields,
+            "$push": {"reviewHistory": event},
+        },
+    )
+
+    log_audit(
+        action=f"trip_plan.review_{normalized_action}",
+        entity_type="TripPlan",
+        entity_id=plan_id,
+        user_id=user_id,
+        details={
+            "tripPlanCode": plan.get("tripPlanCode"),
+            "fromStatus": current_status,
+            "toStatus": target_status,
+            "note": event["note"],
+        },
+    )
+    return get_trip_plan(plan_id) or {}
+
+
+def convert_trip_plan_to_trip(plan_id: str, trip_code: str | None = None, user_id=None) -> dict:
+    plan = get_trip_plan(plan_id)
+    if plan is None:
+        raise ValidationError("Trip plan not found.")
+
+    if str(plan.get("status") or "") != TripPlanStatus.APPROVED.value:
+        raise ValidationError("Only approved trip proposals can be converted to trips.")
+
+    if plan.get("compatibilityStatus") == "BLOCKED":
+        raise ValidationError("Blocked compatibility proposals cannot be converted until corrected.")
+
+    from app.dispatch import services as dispatch_svc
+
+    existing_trip = dispatch_svc.get_trip_by_trip_plan_id(plan_id)
+    trip_id = None
+    trip_code_used = None
+    already_existed = False
+
+    if existing_trip:
+        already_existed = True
+        trip_id = str(existing_trip["_id"])
+        trip_code_used = existing_trip.get("tripCode")
+    else:
+        requested_trip_code = (trip_code or "").strip().upper() or _suggest_trip_code(plan)
+        trip_id = dispatch_svc.create_trip_from_trip_plan(
+            {
+                "tripPlanId": plan_id,
+                "tripCode": requested_trip_code,
+            },
+            user_id=user_id,
+        )
+        created_trip = dispatch_svc.get_trip(trip_id)
+        trip_code_used = (created_trip or {}).get("tripCode") or requested_trip_code
+
+    now = datetime.utcnow()
+    event = {
+        "action": "convert",
+        "fromStatus": plan.get("status"),
+        "toStatus": TripPlanStatus.CONVERTED.value,
+        "at": now,
+        "by": user_id,
+        "tripId": ObjectId(trip_id),
+        "tripCode": trip_code_used,
+        "alreadyExisted": already_existed,
+    }
+
+    db = get_db()
+    db.trip_plans.update_one(
+        {"_id": plan["_id"]},
+        {
+            "$set": {
+                "status": TripPlanStatus.CONVERTED.value,
+                "convertedTripId": ObjectId(trip_id),
+                "convertedTripCode": trip_code_used,
+                "convertedAt": now,
+                "updatedAt": now,
+                "latestReviewAction": "convert",
+                "latestReviewAt": now,
+            },
+            "$push": {"reviewHistory": event},
+        },
+    )
+
+    log_audit(
+        action="trip_plan.converted",
+        entity_type="TripPlan",
+        entity_id=plan_id,
+        user_id=user_id,
+        details={
+            "tripPlanCode": plan.get("tripPlanCode"),
+            "tripId": trip_id,
+            "tripCode": trip_code_used,
+            "alreadyExisted": already_existed,
+        },
+    )
+
+    return {
+        "tripId": trip_id,
+        "tripCode": trip_code_used,
+        "alreadyExisted": already_existed,
+    }
+
+
+def _suggest_trip_code(plan: dict) -> str:
+    from app.dispatch import services as dispatch_svc
+
+    raw_plan_code = (plan.get("tripPlanCode") or "TRIP").strip().upper()
+    if raw_plan_code.startswith("TP-"):
+        base = f"TR-{raw_plan_code[3:]}"
+    else:
+        base = f"TR-{raw_plan_code}"
+    base = base[:40]
+
+    if not dispatch_svc.get_trip_by_code(base):
+        return base
+
+    for idx in range(2, 500):
+        suffix = f"-{idx}"
+        candidate = f"{base[:40 - len(suffix)]}{suffix}"
+        if not dispatch_svc.get_trip_by_code(candidate):
+            return candidate
+
+    raise ValidationError("Unable to find an available trip code for conversion.")
 
 
 # ──────────────────────────────────────────────────────────────

@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% block title %}{{ plan.tripPlanCode }} — Middle Mile{% endblock %}
+{% block title %}{{ plan.tripPlanCode }} - Middle Mile{% endblock %}
 
 {% block content %}
 
@@ -9,6 +9,8 @@
     'SYSTEM_PROPOSED':   'info',
     'PLANNER_ADJUSTED':  'warning',
     'APPROVED':          'success',
+  'REJECTED':          'danger',
+  'CONVERTED':         'primary',
     'PUBLISHED':         'primary',
     'CANCELLED':         'danger',
 } %}
@@ -18,14 +20,14 @@
   <div>
     <nav aria-label="breadcrumb" class="mb-1">
       <ol class="breadcrumb mb-0 small">
-        <li class="breadcrumb-item"><a href="{{ url_for('planning.cycle_list') }}">Planning Cycles</a></li>
+        <li class="breadcrumb-item"><a href="{{ url_for('planning.cycle_list') }}">Plan Runs</a></li>
         <li class="breadcrumb-item">
           <a href="{{ url_for('planning.cycle_detail', cycle_id=cycle._id) }}">{{ cycle.cycleCode }}</a>
         </li>
         <li class="breadcrumb-item active">{{ plan.tripPlanCode }}</li>
       </ol>
     </nav>
-    <h1 class="h4 mb-0 font-monospace">{{ plan.tripPlanCode }}</h1>
+    <h1 class="h4 mb-0 font-monospace">Trip Proposal {{ plan.tripPlanCode }}</h1>
   </div>
   <div class="d-flex gap-2">
     {% if trip %}
@@ -34,15 +36,22 @@
       <i class="bi bi-truck me-1"></i>View Trip
     </a>
     {% else %}
-    <a href="{{ url_for('dispatch.trip_new_from_trip_plan', trip_plan_id=plan._id) }}"
-       class="btn btn-success btn-sm">
-      <i class="bi bi-plus-lg me-1"></i>Create Trip
-    </a>
+    {% if review_action_state.canConvert %}
+    <form method="POST" action="{{ url_for('planning.trip_plan_review_action', cycle_id=cycle._id, plan_id=plan._id) }}">
+      <input type="hidden" name="action" value="convert">
+      <input type="hidden" name="redirectToTrip" value="1">
+      <button type="submit" class="btn btn-success btn-sm">
+        <i class="bi bi-check2-circle me-1"></i>Convert to Trip
+      </button>
+    </form>
     {% endif %}
+    {% endif %}
+    {% if review_action_state.canEdit %}
     <a href="{{ url_for('planning.trip_plan_edit', cycle_id=cycle._id, plan_id=plan._id) }}"
        class="btn btn-outline-primary btn-sm">
       <i class="bi bi-pencil me-1"></i>Edit
     </a>
+    {% endif %}
   </div>
 </div>
 
@@ -59,12 +68,54 @@
         <span class="badge bg-warning-subtle text-warning-emphasis ms-1">Not Created</span>
       {% endif %}
     </div>
-    {% if not trip %}
-      <a href="{{ url_for('dispatch.trip_new_from_trip_plan', trip_plan_id=plan._id) }}"
-         class="btn btn-sm btn-success">
-        <i class="bi bi-plus-lg me-1"></i>Create Trip
-      </a>
+    {% if not trip and review_action_state.canConvert %}
+      <form method="POST" action="{{ url_for('planning.trip_plan_review_action', cycle_id=cycle._id, plan_id=plan._id) }}">
+        <input type="hidden" name="action" value="convert">
+        <button type="submit" class="btn btn-sm btn-success">
+          <i class="bi bi-check2-circle me-1"></i>Convert to Trip
+        </button>
+      </form>
     {% endif %}
+  </div>
+</div>
+
+<div class="card border-0 shadow-sm mb-4">
+  <div class="card-header bg-white fw-semibold py-2 small"><i class="bi bi-fingerprint me-2 text-primary"></i>Intervention Trace</div>
+  <div class="card-body small">
+    <div class="row g-2">
+      <div class="col-md-3"><span class="text-muted">Generation Type</span><div class="fw-semibold">{{ plan.generationExecutionType or 'MANUAL' }}</div></div>
+      <div class="col-md-3"><span class="text-muted">Intervention State</span><div class="fw-semibold">{{ plan.plannerInterventionState or 'SYSTEM_GENERATED' }}</div></div>
+      <div class="col-md-3"><span class="text-muted">Planner Adjusted</span><div class="fw-semibold">{{ 'Yes' if plan.plannerAdjustedFlag else 'No' }}</div></div>
+      <div class="col-md-3"><span class="text-muted">Replan Generated</span><div class="fw-semibold">{{ 'Yes' if plan.replanGeneratedFlag else 'No' }}</div></div>
+    </div>
+  </div>
+</div>
+
+<div class="card border-0 shadow-sm mb-4">
+  <div class="card-header bg-white fw-semibold py-2 small">
+    <i class="bi bi-clipboard-check me-2 text-primary"></i>Planner Review Actions
+  </div>
+  <div class="card-body small">
+    {% if review_action_state.blockers %}
+    <div class="alert alert-warning py-2">
+      {% for blocker in review_action_state.blockers %}
+      <div>{{ blocker }}</div>
+      {% endfor %}
+    </div>
+    {% endif %}
+
+    <form method="POST" action="{{ url_for('planning.trip_plan_review_action', cycle_id=cycle._id, plan_id=plan._id) }}" class="row g-2 align-items-end">
+      <input type="hidden" name="next" value="{{ url_for('planning.trip_plan_detail', cycle_id=cycle._id, plan_id=plan._id) }}">
+      <div class="col-md-8">
+        <label class="form-label mb-1">Review Note</label>
+        <input class="form-control form-control-sm" name="note" maxlength="240" placeholder="Optional reviewer note">
+      </div>
+      <div class="col-md-4 d-flex gap-2 flex-wrap">
+        <button type="submit" class="btn btn-sm btn-outline-success" name="action" value="approve" {% if not review_action_state.canApprove %}disabled{% endif %}>Approve</button>
+        <button type="submit" class="btn btn-sm btn-outline-warning" name="action" value="send_back" {% if not review_action_state.canSendBack %}disabled{% endif %}>Send Back</button>
+        <button type="submit" class="btn btn-sm btn-outline-danger" name="action" value="reject" {% if not review_action_state.canReject %}disabled{% endif %}>Reject</button>
+      </div>
+    </form>
   </div>
 </div>
 
@@ -110,6 +161,54 @@
     </div>
   </div>
 </div>
+
+{% if cost_estimate %}
+<div class="card border-0 shadow-sm mb-4">
+  <div class="card-header bg-white fw-semibold py-2 small">
+    <i class="bi bi-cash-stack me-2 text-primary"></i>Cost-to-Serve Estimate
+  </div>
+  <div class="card-body small">
+    <div class="row g-3 align-items-center mb-2">
+      <div class="col-md-3">
+        <div class="text-muted">Estimated Cost</div>
+        <div class="h4 mb-0">{{ cost_estimate.estimatedTripCost }} {{ cost_estimate.currency }}</div>
+      </div>
+      <div class="col-md-3">
+        <div class="text-muted">Cost / Parcel</div>
+        <div class="fw-semibold">{{ cost_estimate.serviceIndicator.estimatedCostPerParcel if cost_estimate.serviceIndicator.estimatedCostPerParcel is not none else '-' }}</div>
+      </div>
+      <div class="col-md-3">
+        <div class="text-muted">Execution Risk</div>
+        <span class="badge {% if cost_estimate.serviceIndicator.executionRiskLevel == 'HIGH' %}bg-danger{% elif cost_estimate.serviceIndicator.executionRiskLevel == 'MEDIUM' %}bg-warning text-dark{% else %}bg-success{% endif %}">
+          {{ cost_estimate.serviceIndicator.executionRiskLevel }}
+        </span>
+      </div>
+      <div class="col-md-3">
+        <div class="text-muted">Trade-off Tag</div>
+        <span class="badge bg-light text-dark border">{{ cost_estimate.serviceIndicator.tradeoffTag }}</span>
+      </div>
+    </div>
+
+    <div class="row g-2 text-center mb-2">
+      <div class="col-md-2"><div class="border rounded py-1"><div class="text-muted">Base</div><div class="fw-semibold">{{ cost_estimate.components.baseCost }}</div></div></div>
+      <div class="col-md-2"><div class="border rounded py-1"><div class="text-muted">Distance</div><div class="fw-semibold">{{ cost_estimate.components.distanceCost }}</div></div></div>
+      <div class="col-md-2"><div class="border rounded py-1"><div class="text-muted">Duration</div><div class="fw-semibold">{{ cost_estimate.components.durationCost }}</div></div></div>
+      <div class="col-md-2"><div class="border rounded py-1"><div class="text-muted">Parcel</div><div class="fw-semibold">{{ cost_estimate.components.parcelCost }}</div></div></div>
+      <div class="col-md-2"><div class="border rounded py-1"><div class="text-muted">Shortage/Extra</div><div class="fw-semibold">{{ (cost_estimate.components.shortagePenalty + cost_estimate.components.extraTripImpact) | round(2) }}</div></div></div>
+      <div class="col-md-2"><div class="border rounded py-1"><div class="text-muted">Recovery+Other</div><div class="fw-semibold">{{ (cost_estimate.components.recoveryPenalty + cost_estimate.components.discrepancyPenalty + cost_estimate.components.exceptionPenalty + cost_estimate.components.delayPenalty) | round(2) }}</div></div></div>
+    </div>
+
+    <div class="small text-muted mb-1">Method: <span class="font-monospace">{{ cost_estimate.costEstimationMethod }}</span>{% if cost_estimate.profileCode %} (Profile {{ cost_estimate.profileCode }}){% endif %}</div>
+    {% if cost_estimate.costWarnings %}
+    <div class="alert alert-warning py-2 mb-0">
+      {% for msg in cost_estimate.costWarnings %}
+      <div>{{ msg }}</div>
+      {% endfor %}
+    </div>
+    {% endif %}
+  </div>
+</div>
+{% endif %}
 
 <div class="row g-4">
 
@@ -226,7 +325,7 @@
   <div class="col-md-6">
     <div class="card border-0 shadow-sm h-100">
       <div class="card-header bg-white fw-semibold py-2 small">
-        <i class="bi bi-calendar3 me-2 text-primary"></i>Planning Cycle
+        <i class="bi bi-calendar3 me-2 text-primary"></i>Plan Run
       </div>
       <div class="card-body small">
         <dl class="row mb-0">
@@ -253,6 +352,231 @@
   </div>
 
 </div>
+
+{% if generation_explanation %}
+<div class="card border-0 shadow-sm mt-4">
+  <div class="card-header bg-white fw-semibold py-2 small">
+    <i class="bi bi-lightbulb me-2 text-primary"></i>Trip Proposal Traceability
+  </div>
+  <div class="card-body small">
+    <dl class="row mb-2">
+      <dt class="col-sm-4 text-muted fw-normal">Generation Run</dt>
+      <dd class="col-sm-8 font-monospace">{{ generation_explanation.runId }}</dd>
+      <dt class="col-sm-4 text-muted fw-normal">Source</dt>
+      <dd class="col-sm-8">{{ generation_explanation.proposalSource | replace('_', ' ') | title }}</dd>
+      <dt class="col-sm-4 text-muted fw-normal">Known Shipments</dt>
+      <dd class="col-sm-8">{{ generation_explanation.knownShipmentCount }}</dd>
+      <dt class="col-sm-4 text-muted fw-normal">Known Parcels</dt>
+      <dd class="col-sm-8">{{ generation_explanation.knownParcelCount }}</dd>
+      <dt class="col-sm-4 text-muted fw-normal">Forecast Parcels</dt>
+      <dd class="col-sm-8">{{ generation_explanation.forecastAdditionalParcelCount }}</dd>
+      <dt class="col-sm-4 text-muted fw-normal">Known Weight</dt>
+      <dd class="col-sm-8">{{ '%.2f kg' | format(generation_explanation.knownWeightKg) }}</dd>
+      <dt class="col-sm-4 text-muted fw-normal">Forecast Weight</dt>
+      <dd class="col-sm-8">{{ '%.2f kg' | format(generation_explanation.forecastAdditionalWeightKg) }}</dd>
+      <dt class="col-sm-4 text-muted fw-normal">Demand Method</dt>
+      <dd class="col-sm-8">{{ generation_explanation.demandEstimationMethod | replace('_', ' ') | title }}</dd>
+      <dt class="col-sm-4 text-muted fw-normal">Forecast Included</dt>
+      <dd class="col-sm-8">
+        {% if generation_explanation.forecastIncludedFlag %}
+          <span class="badge bg-primary-subtle text-primary-emphasis">Yes</span>
+        {% else %}
+          No
+        {% endif %}
+      </dd>
+      <dt class="col-sm-4 text-muted fw-normal">Compatibility</dt>
+      <dd class="col-sm-8">{{ generation_explanation.compatibilityStatus | replace('_', ' ') | title }}</dd>
+      <dt class="col-sm-4 text-muted fw-normal">Compatibility Message</dt>
+      <dd class="col-sm-8">{{ generation_explanation.compatibilityMessage or '-' }}</dd>
+      <dt class="col-sm-4 text-muted fw-normal">Dedicated Vehicle Required</dt>
+      <dd class="col-sm-8">{{ 'Yes' if generation_explanation.dedicatedVehicleRequiredFlag else 'No' }}</dd>
+      <dt class="col-sm-4 text-muted fw-normal">Proposal Group</dt>
+      <dd class="col-sm-8 font-monospace">{{ generation_explanation.proposalGroupCode or '-' }}</dd>
+      <dt class="col-sm-4 text-muted fw-normal">Group Sequence</dt>
+      <dd class="col-sm-8">{{ generation_explanation.proposalSequenceNo }}/{{ generation_explanation.estimatedTripCountForDemandGroup }}</dd>
+      <dt class="col-sm-4 text-muted fw-normal">Vehicle Planning</dt>
+      <dd class="col-sm-8">{{ generation_explanation.vehiclePlanningStatus | replace('_', ' ') | title }}</dd>
+      <dt class="col-sm-4 text-muted fw-normal">Suggested Vehicle</dt>
+      <dd class="col-sm-8">{{ generation_explanation.suggestedVehicleCode or '-' }}{% if generation_explanation.suggestedVehicleType %} ({{ generation_explanation.suggestedVehicleType }}){% endif %}</dd>
+      <dt class="col-sm-4 text-muted fw-normal">Matching Vehicles</dt>
+      <dd class="col-sm-8">{{ generation_explanation.matchingVehicleCount }}</dd>
+      <dt class="col-sm-4 text-muted fw-normal">Vehicle Reason</dt>
+      <dd class="col-sm-8">{{ generation_explanation.suggestedVehicleReason or '-' }}</dd>
+      <dt class="col-sm-4 text-muted fw-normal">Lane Resolved</dt>
+      <dd class="col-sm-8">
+        {% if generation_explanation.laneResolvedFlag %}
+          <span class="badge bg-success-subtle text-success-emphasis">Yes</span>
+        {% else %}
+          <span class="badge bg-warning-subtle text-warning-emphasis">No</span>
+        {% endif %}
+      </dd>
+      <dt class="col-sm-4 text-muted fw-normal">ADR Present</dt>
+      <dd class="col-sm-8">
+        {% if generation_explanation.adrPresentFlag %}
+          <span class="badge bg-danger-subtle text-danger-emphasis">Yes</span>
+        {% else %}
+          No
+        {% endif %}
+      </dd>
+    </dl>
+    {% if generation_explanation.generationNote %}
+      <div class="border rounded p-2 bg-light mb-2">{{ generation_explanation.generationNote }}</div>
+    {% endif %}
+    {% if generation_explanation.generationExplanation %}
+      <div class="border rounded p-2 bg-light mb-2">{{ generation_explanation.generationExplanation }}</div>
+    {% endif %}
+    {% if generation_explanation.generationWarning %}
+      <div class="border rounded p-2 bg-warning-subtle text-warning-emphasis">
+        <div>{{ generation_explanation.generationWarning }}</div>
+      </div>
+    {% endif %}
+    {% if generation_explanation.planningWarnings %}
+      <div class="border rounded p-2 bg-warning-subtle text-warning-emphasis mt-2">
+        {% for warning in generation_explanation.planningWarnings %}
+          <div>{{ warning }}</div>
+        {% endfor %}
+      </div>
+    {% endif %}
+  </div>
+</div>
+{% endif %}
+
+{% if trip_feedback %}
+<div class="card border-0 shadow-sm mt-4">
+  <div class="card-header bg-white fw-semibold py-2 small">
+    <i class="bi bi-arrow-repeat me-2 text-primary"></i>Proposal vs Execution Comparison
+  </div>
+  <div class="card-body small">
+    <div class="row g-3">
+      <div class="col-md-6">
+        <dl class="row mb-0">
+          <dt class="col-sm-6 text-muted fw-normal">Estimated Parcels</dt>
+          <dd class="col-sm-6">{{ trip_feedback.estimatedParcels if trip_feedback.estimatedParcels is not none else 'Not available' }}</dd>
+          <dt class="col-sm-6 text-muted fw-normal">Actual Parcels</dt>
+          <dd class="col-sm-6">{{ trip_feedback.actualParcels if trip_feedback.actualParcels is not none else 'Not available' }}</dd>
+          <dt class="col-sm-6 text-muted fw-normal">Estimated Weight</dt>
+          <dd class="col-sm-6">{% if trip_feedback.estimatedWeightKg is not none %}{{ '%.2f kg' | format(trip_feedback.estimatedWeightKg) }}{% else %}Not available{% endif %}</dd>
+          <dt class="col-sm-6 text-muted fw-normal">Actual Weight</dt>
+          <dd class="col-sm-6">{% if trip_feedback.actualWeightKg is not none %}{{ '%.2f kg' | format(trip_feedback.actualWeightKg) }}{% else %}Not available{% endif %}</dd>
+          <dt class="col-sm-6 text-muted fw-normal">Suggested Vehicle</dt>
+          <dd class="col-sm-6 font-monospace">{{ trip_feedback.suggestedVehicleCode or 'Not available' }}</dd>
+          <dt class="col-sm-6 text-muted fw-normal">Actual Vehicle</dt>
+          <dd class="col-sm-6 font-monospace">{{ trip_feedback.actualVehicleCode or 'Not available' }}</dd>
+        </dl>
+      </div>
+      <div class="col-md-6">
+        <dl class="row mb-0">
+          <dt class="col-sm-6 text-muted fw-normal">Planned Departure</dt>
+          <dd class="col-sm-6">{{ trip_feedback.plannedDepartureAt.strftime('%Y-%m-%d %H:%M') if trip_feedback.plannedDepartureAt else 'Not available' }}</dd>
+          <dt class="col-sm-6 text-muted fw-normal">Actual Departure</dt>
+          <dd class="col-sm-6">{{ trip_feedback.actualDepartureAt.strftime('%Y-%m-%d %H:%M') if trip_feedback.actualDepartureAt else 'Not available' }}</dd>
+          <dt class="col-sm-6 text-muted fw-normal">Planned Arrival</dt>
+          <dd class="col-sm-6">{{ trip_feedback.plannedArrivalAt.strftime('%Y-%m-%d %H:%M') if trip_feedback.plannedArrivalAt else 'Not available' }}</dd>
+          <dt class="col-sm-6 text-muted fw-normal">Actual Arrival</dt>
+          <dd class="col-sm-6">{{ trip_feedback.actualArrivalAt.strftime('%Y-%m-%d %H:%M') if trip_feedback.actualArrivalAt else 'Not available' }}</dd>
+          <dt class="col-sm-6 text-muted fw-normal">Demand Accuracy</dt>
+          <dd class="col-sm-6">
+            {% if trip_feedback.demandAccuracyStatus == 'CLOSE' %}
+              <span class="badge bg-success">CLOSE</span>
+            {% elif trip_feedback.demandAccuracyStatus in ['TOO_LOW', 'TOO_HIGH'] %}
+              <span class="badge bg-warning text-dark">{{ trip_feedback.demandAccuracyStatus }}</span>
+            {% else %}
+              <span class="badge bg-secondary">INSUFFICIENT_DATA</span>
+            {% endif %}
+          </dd>
+          <dt class="col-sm-6 text-muted fw-normal">Execution Outcome</dt>
+          <dd class="col-sm-6">
+            {% if trip_feedback.executionOutcomeStatus == 'NORMAL' %}
+              <span class="badge bg-success">NORMAL</span>
+            {% elif trip_feedback.executionOutcomeStatus in ['DELAYED', 'EXCEPTION_HEAVY'] %}
+              <span class="badge bg-warning text-dark">{{ trip_feedback.executionOutcomeStatus }}</span>
+            {% elif trip_feedback.executionOutcomeStatus in ['SHORTAGE_ISSUE', 'READINESS_ISSUE', 'RECONCILIATION_ISSUE'] %}
+              <span class="badge bg-danger">{{ trip_feedback.executionOutcomeStatus }}</span>
+            {% else %}
+              <span class="badge bg-secondary">INSUFFICIENT_DATA</span>
+            {% endif %}
+          </dd>
+        </dl>
+      </div>
+    </div>
+    <hr>
+    <div class="row g-3">
+      <div class="col-md-6">
+        <div class="text-muted mb-1">Demand Accuracy Message</div>
+        <div>{{ trip_feedback.demandAccuracyMessage }}</div>
+      </div>
+      <div class="col-md-6">
+        <div class="text-muted mb-1">Main Issues</div>
+        {% if trip_feedback.mainIssues %}
+        <ul class="mb-0">
+          {% for issue in trip_feedback.mainIssues %}
+          <li>{{ issue }}</li>
+          {% endfor %}
+        </ul>
+        {% else %}
+        <span class="text-muted">No material issue detected.</span>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+</div>
+{% endif %}
+
+{% if plan.convertedAt or plan.convertedTripCode or plan.convertedTripId %}
+<div class="card border-0 shadow-sm mt-4">
+  <div class="card-header bg-white fw-semibold py-2 small">
+    <i class="bi bi-link-45deg me-2 text-primary"></i>Execution Traceability
+  </div>
+  <div class="card-body small">
+    <dl class="row mb-0">
+      <dt class="col-sm-4 text-muted fw-normal">Converted At</dt>
+      <dd class="col-sm-8">{{ plan.convertedAt.strftime('%Y-%m-%d %H:%M') if plan.convertedAt else '-' }}</dd>
+      <dt class="col-sm-4 text-muted fw-normal">Trip Code</dt>
+      <dd class="col-sm-8 font-monospace">{{ plan.convertedTripCode or (trip.tripCode if trip else '-') }}</dd>
+      <dt class="col-sm-4 text-muted fw-normal">Trip Link</dt>
+      <dd class="col-sm-8">
+        {% if trip %}
+        <a href="{{ url_for('dispatch.trip_detail', trip_id=trip._id) }}" class="text-decoration-none">Open Trip</a>
+        {% else %}
+        -
+        {% endif %}
+      </dd>
+    </dl>
+  </div>
+</div>
+{% endif %}
+
+{% if review_history %}
+<div class="card border-0 shadow-sm mt-4">
+  <div class="card-header bg-white fw-semibold py-2 small">
+    <i class="bi bi-clock-history me-2 text-primary"></i>Review History
+  </div>
+  <div class="table-responsive">
+    <table class="table table-sm align-middle mb-0 small">
+      <thead class="table-light">
+        <tr>
+          <th>Action</th>
+          <th>From</th>
+          <th>To</th>
+          <th>When</th>
+          <th>Note</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for event in review_history | reverse %}
+        <tr>
+          <td>{{ event.action | replace('_', ' ') | title }}</td>
+          <td>{{ event.fromStatus or '-' }}</td>
+          <td>{{ event.toStatus or '-' }}</td>
+          <td>{{ event.at.strftime('%Y-%m-%d %H:%M') if event.at else '-' }}</td>
+          <td>{{ event.note or '-' }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endif %}
 
 {# ── Planning notes ── #}
 {% if plan.planningNotes %}

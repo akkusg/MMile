@@ -2063,6 +2063,7 @@ def list_outbound_trips(
 	direction = 1 if str(sort_dir).lower() != "desc" else -1
 	trips = list(db.trips.find(query).sort(sort_field, direction))
 	dispatch_svc._attach_refs(trips)
+	dispatch_svc.attach_trip_vehicle_context(trips)
 	_attach_outbound_assignments(trips)
 	attach_trip_execution_checks(trips)
 	for trip in trips:
@@ -2089,6 +2090,10 @@ def get_outbound_summary() -> dict:
 		"blocked_readiness": 0,
 		"manifest_not_closed": 0,
 		"incomplete_load": 0,
+		"reserved_vehicle": 0,
+		"confirmed_vehicle": 0,
+		"conflict_vehicle": 0,
+		"ops_ready": 0,
 	}
 	for trip in trips:
 		assignment = trip.get("_outboundGateAssignment")
@@ -2107,6 +2112,15 @@ def get_outbound_summary() -> dict:
 			summary["manifest_not_closed"] += 1
 		if execution_check.get("loadCompletenessStatus") != LoadCompletenessStatus.COMPLETE.value:
 			summary["incomplete_load"] += 1
+		commitment = str(trip.get("_vehicleCommitmentState") or "")
+		if commitment == "RESERVED":
+			summary["reserved_vehicle"] += 1
+		elif commitment == "CONFIRMED":
+			summary["confirmed_vehicle"] += 1
+		elif commitment == "CONFLICT":
+			summary["conflict_vehicle"] += 1
+		if str(trip.get("opsHandoffStatus") or "NOT_READY") in {"READY_FOR_OPS", "HANDED_OVER"}:
+			summary["ops_ready"] += 1
 	return summary
 
 

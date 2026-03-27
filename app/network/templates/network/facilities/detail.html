@@ -40,6 +40,39 @@
   </a>
 </div>
 
+<div class="card border-0 shadow-sm mb-4">
+  <div class="card-header bg-white fw-semibold py-2 d-flex justify-content-between align-items-center">
+    <span><i class="bi bi-life-preserver me-2 text-primary"></i>Recovery Actions</span>
+    <a class="btn btn-sm btn-outline-warning" href="{{ url_for('recovery_actions.new_action', source='FACILITY_DETAIL', facilityId=facility._id, riskLevel='HIGH', actionType='OVERFLOW_MANUAL', priority='HIGH', title='Facility recovery for ' ~ facility.facilityCode) }}">Create Recovery Action</a>
+  </div>
+  {% if recovery_actions %}
+  <div class="table-responsive">
+    <table class="table table-sm align-middle mb-0">
+      <thead class="table-light">
+        <tr>
+          <th>Action</th>
+          <th>Type</th>
+          <th>Priority</th>
+          <th>Status</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for action in recovery_actions %}
+        <tr>
+          <td><a class="font-monospace text-decoration-none" href="{{ url_for('recovery_actions.detail', action_id=action._id) }}">{{ action.recoveryActionCode }}</a><div class="small text-muted">{{ action.title }}</div></td>
+          <td><span class="badge bg-light text-dark border">{{ action.actionType }}</span></td>
+          <td><span class="badge {% if action.priority == 'CRITICAL' %}bg-danger{% elif action.priority == 'HIGH' %}bg-warning text-dark{% elif action.priority == 'MEDIUM' %}bg-info text-dark{% else %}bg-secondary{% endif %}">{{ action.priority }}</span></td>
+          <td><span class="badge bg-light text-dark border">{{ action.status }}</span></td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <div class="card-body small text-muted">No open recovery actions linked to this facility.</div>
+  {% endif %}
+</div>
+
 <div class="row g-4">
 
   {# ── Left column ── #}

@@ -1,0 +1,133 @@
+{% extends "base.html" %}
+{% block title %}New Recovery Action - Middle Mile{% endblock %}
+
+{% block content %}
+<div class="page-header d-flex justify-content-between align-items-center">
+  <div>
+    <h1 class="h4 mb-0"><i class="bi bi-life-preserver me-2 text-primary"></i>New Recovery Action</h1>
+    <div class="small text-muted">Create a dynamic intervention action tied to current risk context.</div>
+  </div>
+  <a class="btn btn-outline-secondary btn-sm" href="{{ url_for('recovery_actions.index') }}">Back to List</a>
+</div>
+
+{% include '_flash_messages.html' %}
+
+<div class="card border-0 shadow-sm">
+  <div class="card-body">
+    <form method="POST" action="{{ action_url }}">
+      <div class="row g-3">
+        <div class="col-md-6">
+          <label class="form-label">Title</label>
+          <input class="form-control" name="title" value="{{ form_data.title }}" required maxlength="160" placeholder="e.g. Reassign outbound vehicle for delayed trip">
+        </div>
+        <div class="col-md-2">
+          <label class="form-label">Type</label>
+          <select class="form-select" name="actionType" required>
+            {% for t in action_types %}
+            <option value="{{ t }}" {% if form_data.actionType == t %}selected{% endif %}>{{ t }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="col-md-2">
+          <label class="form-label">Priority</label>
+          <select class="form-select" name="priority" required>
+            {% for p in priorities %}
+            <option value="{{ p }}" {% if form_data.priority == p %}selected{% endif %}>{{ p }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="col-md-2">
+          <label class="form-label">Initial Status</label>
+          <select class="form-select" name="status" required>
+            {% for s in statuses %}
+            <option value="{{ s }}" {% if form_data.status == s %}selected{% endif %}>{{ s }}</option>
+            {% endfor %}
+          </select>
+        </div>
+
+        <div class="col-md-3">
+          <label class="form-label">Source Context</label>
+          <input class="form-control" name="sourceContext" value="{{ form_data.sourceContext }}" maxlength="40">
+        </div>
+        <div class="col-md-3">
+          <label class="form-label">Source Risk Level</label>
+          <select class="form-select" name="sourceRiskLevel">
+            {% for p in priorities %}
+            <option value="{{ p }}" {% if form_data.sourceRiskLevel == p %}selected{% endif %}>{{ p }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="col-md-6">
+          <label class="form-label">Source Risk Reason</label>
+          <input class="form-control" name="sourceRiskReason" value="{{ form_data.sourceRiskReason }}" maxlength="240">
+        </div>
+
+        <div class="col-md-4">
+          <label class="form-label">Trip Context</label>
+          <input class="form-control font-monospace" name="tripId" value="{{ form_data.tripId }}" placeholder="Trip _id">
+          {% if trip %}<div class="form-text">{{ trip.tripCode }} / {{ trip.status }}</div>{% endif %}
+        </div>
+        <div class="col-md-4">
+          <label class="form-label">Facility Context</label>
+          <input class="form-control font-monospace" name="facilityId" value="{{ form_data.facilityId }}" placeholder="Facility _id">
+          {% if facility %}<div class="form-text">{{ facility.facilityCode }} / {{ facility.name }}</div>{% endif %}
+        </div>
+        <div class="col-md-4">
+          <label class="form-label">Lane Context</label>
+          <input class="form-control font-monospace" name="laneId" value="{{ form_data.laneId }}" placeholder="Lane _id">
+          {% if lane %}<div class="form-text">{{ lane.laneCode }}</div>{% endif %}
+        </div>
+
+        <div class="col-md-4">
+          <label class="form-label">Exception Context</label>
+          <input class="form-control font-monospace" name="exceptionCaseId" value="{{ form_data.exceptionCaseId }}" placeholder="ExceptionCase _id">
+          {% if exception_case %}<div class="form-text">{{ exception_case.caseCode }}</div>{% endif %}
+        </div>
+        <div class="col-md-4">
+          <label class="form-label">Planning Cycle</label>
+          <input class="form-control font-monospace" name="planningCycleId" value="{{ form_data.planningCycleId }}" placeholder="PlanningCycle _id">
+          {% if cycle %}<div class="form-text">{{ cycle.cycleCode }} / {{ cycle.status }}</div>{% endif %}
+        </div>
+        <div class="col-md-4">
+          <label class="form-label">Trip Proposal</label>
+          <input class="form-control font-monospace" name="tripPlanId" value="{{ form_data.tripPlanId }}" placeholder="TripPlan _id">
+          {% if trip_plan %}<div class="form-text">{{ trip_plan.tripPlanCode }} / {{ trip_plan.status }}</div>{% endif %}
+        </div>
+
+        <div class="col-md-6">
+          <label class="form-label">Target Vehicle (for VEHICLE_REASSIGNMENT)</label>
+          <select class="form-select" name="targetVehicleId">
+            <option value="">Use suggested / none</option>
+            {% for vehicle in reservable_vehicles %}
+            <option value="{{ vehicle._id }}" {% if form_data.targetVehicleId == vehicle._id | string %}selected{% endif %}>{{ vehicle.vehicleCode }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="col-md-6">
+          <label class="form-label">Target Gate (for GATE_REASSIGNMENT)</label>
+          <select class="form-select" name="targetGateId">
+            <option value="">Select gate</option>
+            {% for gate in gates %}
+            <option value="{{ gate._id }}" {% if form_data.targetGateId == gate._id | string %}selected{% endif %}>{{ gate.gateCode }}</option>
+            {% endfor %}
+          </select>
+        </div>
+
+        <div class="col-md-6">
+          <label class="form-label">Owner</label>
+          <input class="form-control" name="owner" value="{{ form_data.owner }}" maxlength="80" placeholder="Dispatcher / team owner">
+        </div>
+        <div class="col-md-6">
+          <label class="form-label">Decision Notes</label>
+          <input class="form-control" name="decisionNotes" value="{{ form_data.decisionNotes }}" maxlength="300" placeholder="Why this intervention was selected">
+        </div>
+      </div>
+
+      <div class="mt-3 d-flex gap-2">
+        <button class="btn btn-primary" type="submit">Create Recovery Action</button>
+        <a class="btn btn-outline-secondary" href="{{ url_for('recovery_actions.index') }}">Cancel</a>
+      </div>
+    </form>
+  </div>
+</div>
+{% endblock %}

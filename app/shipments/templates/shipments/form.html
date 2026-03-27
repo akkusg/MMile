@@ -1,0 +1,152 @@
+{% extends "base.html" %}
+{% set page_title = 'Edit ' ~ shipment.shipmentNo if shipment else 'New Shipment' %}
+{% block title %}{{ page_title }} — Middle Mile{% endblock %}
+
+{% block content %}
+
+<div class="page-header d-flex justify-content-between align-items-center">
+  <div>
+    <nav aria-label="breadcrumb" class="mb-1">
+      <ol class="breadcrumb mb-0 small">
+        <li class="breadcrumb-item"><a href="{{ url_for('shipments.shipment_list') }}">Shipments</a></li>
+        {% if shipment %}
+        <li class="breadcrumb-item"><a href="{{ url_for('shipments.shipment_detail', shipment_id=shipment._id) }}">{{ shipment.shipmentNo }}</a></li>
+        <li class="breadcrumb-item active">Edit</li>
+        {% else %}
+        <li class="breadcrumb-item active">New</li>
+        {% endif %}
+      </ol>
+    </nav>
+    <h1 class="h4 mb-0">{% if shipment %}<i class="bi bi-pencil me-2 text-primary"></i>Edit Shipment{% else %}<i class="bi bi-plus-circle me-2 text-primary"></i>New Shipment{% endif %}</h1>
+  </div>
+</div>
+
+<form method="POST" action="{{ action_url }}" novalidate>
+  <div class="card border-0 shadow-sm mb-4">
+    <div class="card-header bg-white fw-semibold py-2"><i class="bi bi-info-circle me-2 text-primary"></i>Basic Shipment Data</div>
+    <div class="card-body">
+      <div class="row g-3">
+        <div class="col-md-3">
+          <label class="form-label">Shipment No <span class="text-danger">*</span></label>
+          <input class="form-control font-monospace text-uppercase" type="text" name="shipmentNo" value="{{ form_data.get('shipmentNo', '') }}" required>
+        </div>
+        <div class="col-md-3">
+          <label class="form-label">Status</label>
+          <input class="form-control text-uppercase" type="text" name="status" value="{{ form_data.get('status', 'IN_NETWORK') }}" placeholder="IN_NETWORK">
+        </div>
+        <div class="col-md-3">
+          <label class="form-label">Origin <span class="text-danger">*</span></label>
+          <select class="form-select" name="originFacilityId" required>
+            <option value="">— Select —</option>
+            {% for f in active_facilities %}
+            <option value="{{ f._id }}" {% if form_data.get('originFacilityId') == f._id | string %}selected{% endif %}>{{ f.facilityCode }} — {{ f.name }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="col-md-3">
+          <label class="form-label">Destination <span class="text-danger">*</span></label>
+          <select class="form-select" name="destinationFacilityId" required>
+            <option value="">— Select —</option>
+            {% for f in active_facilities %}
+            <option value="{{ f._id }}" {% if form_data.get('destinationFacilityId') == f._id | string %}selected{% endif %}>{{ f.facilityCode }} — {{ f.name }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="col-md-2">
+          <label class="form-label">Weight (kg)</label>
+          <input class="form-control" type="number" min="0" step="0.01" name="declaredWeightKg" value="{{ form_data.get('declaredWeightKg', '') }}">
+        </div>
+        <div class="col-md-2">
+          <label class="form-label">Volume (m³)</label>
+          <input class="form-control" type="number" min="0" step="0.001" name="declaredVolumeM3" value="{{ form_data.get('declaredVolumeM3', '') }}">
+        </div>
+        <div class="col-md-2">
+          <label class="form-label">Parcel Count</label>
+          <input class="form-control" type="number" min="0" step="1" name="declaredParcelCount" value="{{ form_data.get('declaredParcelCount', '') }}">
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="card border-0 shadow-sm mb-4">
+    <div class="card-header bg-white fw-semibold py-2"><i class="bi bi-stars me-2 text-primary"></i>Service Priority</div>
+    <div class="card-body">
+      <div class="row g-3">
+        <div class="col-md-4">
+          <label class="form-label">Service Priority <span class="text-danger">*</span></label>
+          <select class="form-select" name="servicePriority" required>
+            {% for p in service_priorities %}
+            <option value="{{ p.value }}" {% if form_data.get('servicePriority') == p.value %}selected{% endif %}>{{ p.value }}</option>
+            {% endfor %}
+          </select>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="card border-0 shadow-sm mb-4">
+    <div class="card-header bg-white fw-semibold py-2"><i class="bi bi-shield-exclamation me-2 text-primary"></i>Transport / Safety Profile</div>
+    <div class="card-body">
+      <div class="row g-3">
+        <div class="col-md-4">
+          <label class="form-label">Transport Profile Status <span class="text-danger">*</span></label>
+          <select class="form-select" name="transportProfileStatus" required>
+            {% for s in transport_profile_statuses %}
+            <option value="{{ s.value }}" {% if form_data.get('transportProfileStatus') == s.value %}selected{% endif %}>{{ s.value | replace('_', ' ') | title }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="col-md-8 d-flex align-items-end">
+          <div class="d-flex flex-wrap gap-3">
+            <div class="form-check"><input class="form-check-input" type="checkbox" id="isAdr" name="isAdr" {% if form_data.get('isAdr') %}checked{% endif %}><label class="form-check-label" for="isAdr">ADR</label></div>
+            <div class="form-check"><input class="form-check-input" type="checkbox" id="limitedQuantityFlag" name="limitedQuantityFlag" {% if form_data.get('limitedQuantityFlag') %}checked{% endif %}><label class="form-check-label" for="limitedQuantityFlag">Limited Quantity</label></div>
+            <div class="form-check"><input class="form-check-input" type="checkbox" id="exceptedQuantityFlag" name="exceptedQuantityFlag" {% if form_data.get('exceptedQuantityFlag') %}checked{% endif %}><label class="form-check-label" for="exceptedQuantityFlag">Excepted Quantity</label></div>
+            <div class="form-check"><input class="form-check-input" type="checkbox" id="requiresSegregation" name="requiresSegregation" {% if form_data.get('requiresSegregation') %}checked{% endif %}><label class="form-check-label" for="requiresSegregation">Requires Segregation</label></div>
+            <div class="form-check"><input class="form-check-input" type="checkbox" id="requiresDedicatedVehicle" name="requiresDedicatedVehicle" {% if form_data.get('requiresDedicatedVehicle') %}checked{% endif %}><label class="form-check-label" for="requiresDedicatedVehicle">Requires Dedicated Vehicle</label></div>
+          </div>
+        </div>
+
+        <div class="col-md-3">
+          <label class="form-label">UN Number</label>
+          <input class="form-control" type="text" name="unNumber" value="{{ form_data.get('unNumber', '') }}" placeholder="e.g. 1203">
+        </div>
+        <div class="col-md-5">
+          <label class="form-label">Proper Shipping Name</label>
+          <input class="form-control" type="text" name="properShippingName" value="{{ form_data.get('properShippingName', '') }}">
+        </div>
+        <div class="col-md-2">
+          <label class="form-label">ADR Class</label>
+          <input class="form-control" type="text" name="adrClass" value="{{ form_data.get('adrClass', '') }}" placeholder="e.g. 3">
+        </div>
+        <div class="col-md-2">
+          <label class="form-label">Packing Group</label>
+          <select class="form-select" name="packingGroup">
+            <option value="">—</option>
+            {% for g in packing_groups %}
+            <option value="{{ g.value }}" {% if form_data.get('packingGroup') == g.value %}selected{% endif %}>{{ g.value }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="col-md-6">
+          <label class="form-label">Subsidiary Risk Classes</label>
+          <input class="form-control" type="text" name="subsidiaryRiskClasses" value="{{ form_data.get('subsidiaryRiskClasses', '') }}" placeholder="Comma-separated, e.g. 6.1, 8">
+        </div>
+        <div class="col-md-12">
+          <label class="form-label">Special Handling Notes</label>
+          <textarea class="form-control" name="specialHandlingNotes" rows="3">{{ form_data.get('specialHandlingNotes', '') }}</textarea>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="d-flex gap-2">
+    <button class="btn btn-primary" type="submit"><i class="bi bi-check-lg me-1"></i>{% if shipment %}Save Changes{% else %}Create Shipment{% endif %}</button>
+    {% if shipment %}
+    <a class="btn btn-outline-secondary" href="{{ url_for('shipments.shipment_detail', shipment_id=shipment._id) }}">Cancel</a>
+    {% else %}
+    <a class="btn btn-outline-secondary" href="{{ url_for('shipments.shipment_list') }}">Cancel</a>
+    {% endif %}
+  </div>
+</form>
+
+{% endblock %}

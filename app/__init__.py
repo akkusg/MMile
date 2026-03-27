@@ -24,6 +24,8 @@ def create_app(config_name=None):
 
 def _register_blueprints(app):
     from app.main.routes import main_bp
+    from app.control_tower.routes import control_tower_bp
+    from app.recovery_actions.routes import recovery_actions_bp
     from app.auth.routes import auth_bp
     from app.network.routes import network_bp
     from app.planning.routes import planning_bp
@@ -32,8 +34,13 @@ def _register_blueprints(app):
     from app.hub_ops.routes import hub_ops_bp
     from app.exceptions.routes import exceptions_bp
     from app.analytics.routes import analytics_bp
+    from app.economics.routes import economics_bp
+    from app.shipments.routes import shipments_bp
+    from app.vehicles.routes import vehicles_bp
 
     app.register_blueprint(main_bp)
+    app.register_blueprint(control_tower_bp, url_prefix="/control-tower")
+    app.register_blueprint(recovery_actions_bp, url_prefix="/recovery-actions")
     app.register_blueprint(auth_bp,        url_prefix="/auth")
     app.register_blueprint(network_bp,     url_prefix="/network")
     app.register_blueprint(planning_bp,    url_prefix="/planning")
@@ -42,6 +49,9 @@ def _register_blueprints(app):
     app.register_blueprint(hub_ops_bp,     url_prefix="/hub-ops")
     app.register_blueprint(exceptions_bp,  url_prefix="/exceptions")
     app.register_blueprint(analytics_bp,   url_prefix="/analytics")
+    app.register_blueprint(economics_bp,   url_prefix="/economics")
+    app.register_blueprint(shipments_bp,   url_prefix="/shipments")
+    app.register_blueprint(vehicles_bp,    url_prefix="/fleet")
 
 
 def _register_cli_commands(app):

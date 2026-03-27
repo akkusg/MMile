@@ -1,0 +1,283 @@
+{% extends "base.html" %}
+{% block title %}{{ cycle.cycleCode }} Feedback - Middle Mile{% endblock %}
+
+{% block content %}
+<div class="page-header d-flex justify-content-between align-items-center mb-3">
+  <div>
+    <nav aria-label="breadcrumb" class="mb-1">
+      <ol class="breadcrumb mb-0 small">
+        <li class="breadcrumb-item"><a href="{{ url_for('planning.cycle_list') }}">Plan Runs</a></li>
+        <li class="breadcrumb-item"><a href="{{ url_for('planning.cycle_detail', cycle_id=cycle._id) }}">{{ cycle.cycleCode }}</a></li>
+        <li class="breadcrumb-item active">Plan Feedback</li>
+      </ol>
+    </nav>
+    <h1 class="h4 mb-0 font-monospace">Plan Feedback {{ cycle.cycleCode }}</h1>
+  </div>
+  <div class="d-flex gap-2">
+    <a class="btn btn-outline-warning btn-sm" href="{{ url_for('planning.cycle_scenario', cycle_id=cycle._id) }}">
+      <i class="bi bi-sliders2 me-1"></i>Run Scenario
+    </a>
+    <a class="btn btn-outline-info btn-sm" href="{{ url_for('planning.calibration_list') }}">
+      <i class="bi bi-tuning-2 me-1"></i>Calibration
+    </a>
+    <a class="btn btn-outline-secondary btn-sm" href="{{ url_for('planning.cycle_detail', cycle_id=cycle._id) }}">
+      <i class="bi bi-arrow-left me-1"></i>Back to Plan Run
+    </a>
+  </div>
+</div>
+
+{% include '_flash_messages.html' %}
+
+<div class="card border-0 shadow-sm mb-4">
+  <div class="card-body py-2">
+    <form method="GET" action="{{ url_for('planning.cycle_feedback', cycle_id=cycle._id) }}" class="row g-2 align-items-end small">
+      <div class="col-md-3">
+        <label class="form-label mb-1">Demand Accuracy</label>
+        <select class="form-select form-select-sm" name="demandAccuracyStatus">
+          <option value="">All</option>
+          {% for value in feedback.demandStatusValues %}
+          <option value="{{ value }}" {% if feedback.filters.demandAccuracyStatus == value %}selected{% endif %}>{{ value | replace('_', ' ') | title }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="col-md-3">
+        <label class="form-label mb-1">Execution Outcome</label>
+        <select class="form-select form-select-sm" name="executionOutcomeStatus">
+          <option value="">All</option>
+          {% for value in feedback.outcomeStatusValues %}
+          <option value="{{ value }}" {% if feedback.filters.executionOutcomeStatus == value %}selected{% endif %}>{{ value | replace('_', ' ') | title }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="col-md-3">
+        <label class="form-label mb-1">Issue Filter</label>
+        <select class="form-select form-select-sm" name="issueFlag">
+          <option value="" {% if not feedback.filters.issueFlag %}selected{% endif %}>All</option>
+          <option value="with_issues" {% if feedback.filters.issueFlag == 'with_issues' %}selected{% endif %}>With Issues</option>
+          <option value="without_issues" {% if feedback.filters.issueFlag == 'without_issues' %}selected{% endif %}>Without Issues</option>
+        </select>
+      </div>
+      <div class="col-md-3 d-flex gap-2">
+        <button class="btn btn-sm btn-primary" type="submit">Apply</button>
+        <a class="btn btn-sm btn-outline-secondary" href="{{ url_for('planning.cycle_feedback', cycle_id=cycle._id) }}">Reset</a>
+      </div>
+    </form>
+  </div>
+</div>
+
+<div class="row g-3 mb-4">
+  <div class="col-md-3"><div class="card border-0 shadow-sm h-100"><div class="card-body"><div class="text-muted small">Generated Proposals</div><div class="h4 mb-0">{{ feedback.summary.totalGenerated }}</div></div></div></div>
+  <div class="col-md-3"><div class="card border-0 shadow-sm h-100"><div class="card-body"><div class="text-muted small">Converted</div><div class="h4 mb-0">{{ feedback.summary.totalConverted }}</div></div></div></div>
+  <div class="col-md-3"><div class="card border-0 shadow-sm h-100"><div class="card-body"><div class="text-muted small">Demand Close</div><div class="h4 mb-0 text-success">{{ feedback.summary.closeDemand }}</div></div></div></div>
+  <div class="col-md-3"><div class="card border-0 shadow-sm h-100"><div class="card-body"><div class="text-muted small">Estimated Too Low</div><div class="h4 mb-0 text-warning">{{ feedback.summary.tooLowDemand }}</div></div></div></div>
+</div>
+
+<div class="row g-3 mb-4">
+  <div class="col-lg-8">
+    <div class="card border-0 shadow-sm h-100">
+      <div class="card-header bg-white fw-semibold py-2 small"><i class="bi bi-tuning-2 me-2 text-primary"></i>Calibration Suggestions In Scope</div>
+      <div class="card-body small">
+        {% if calibration_context.calibrationSuggestions %}
+          <ul class="mb-0">
+            {% for profile in calibration_context.calibrationSuggestions[:6] %}
+            <li>
+              <span class="font-monospace">{{ profile._originFacility.facilityCode if profile._originFacility else '?' }} -> {{ profile._destinationFacility.facilityCode if profile._destinationFacility else '?' }}</span>
+              : {{ profile.accuracyTrend }} | current {{ '%.2f'|format(profile.currentUpliftFactor or 0) }} | suggested {{ '%.2f'|format(profile.suggestedUpliftFactor or 0) }}
+            </li>
+            {% endfor %}
+          </ul>
+        {% else %}
+          <span class="text-muted">No conservative calibration suggestion in this run scope yet.</span>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+  <div class="col-lg-4">
+    <div class="card border-0 shadow-sm h-100">
+      <div class="card-header bg-white fw-semibold py-2 small"><i class="bi bi-clock-history me-2 text-primary"></i>Recent Scenarios</div>
+      <div class="card-body small">
+        {% if recent_scenarios %}
+          {% for scn in recent_scenarios[:5] %}
+          <div class="mb-2">
+            <span class="font-monospace">{{ scn.scenarioCode }}</span>
+            <span class="text-muted">{{ scn.scenarioType }}</span>
+            <div class="text-muted">Shortage delta: {{ scn.resultSummary.shortageDelta if scn.resultSummary else '-' }}</div>
+          </div>
+          {% endfor %}
+        {% else %}
+          <span class="text-muted">No scenarios run yet.</span>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="row g-3 mb-4">
+  <div class="col-md-3"><div class="card border-0 shadow-sm h-100"><div class="card-body"><div class="text-muted small">Estimated Too High</div><div class="h4 mb-0 text-warning">{{ feedback.summary.tooHighDemand }}</div></div></div></div>
+  <div class="col-md-3"><div class="card border-0 shadow-sm h-100"><div class="card-body"><div class="text-muted small">Shortage-Affected</div><div class="h4 mb-0 text-danger">{{ feedback.summary.shortageTrips }}</div></div></div></div>
+  <div class="col-md-3"><div class="card border-0 shadow-sm h-100"><div class="card-body"><div class="text-muted small">Reconciliation Issues</div><div class="h4 mb-0 text-danger">{{ feedback.summary.reconciliationTrips }}</div></div></div></div>
+  <div class="col-md-3"><div class="card border-0 shadow-sm h-100"><div class="card-body"><div class="text-muted small">Execution Exceptions</div><div class="h4 mb-0 text-danger">{{ feedback.summary.exceptionTrips }}</div></div></div></div>
+</div>
+
+<div class="card border-0 shadow-sm mb-4">
+  <div class="card-header bg-white fw-semibold py-2 small"><i class="bi bi-table me-2 text-primary"></i>Proposal vs Execution Feedback ({{ feedback.rowCount }})</div>
+  <div class="table-responsive">
+    <table class="table table-sm align-middle mb-0">
+      <thead class="table-light">
+        <tr>
+          <th>Proposal</th>
+          <th>Trip</th>
+          <th>Origin</th>
+          <th>Destination</th>
+          <th class="text-end">Estimated Parcels</th>
+          <th class="text-end">Actual Parcels</th>
+          <th>Demand Accuracy</th>
+          <th>Execution Outcome</th>
+          <th>Main Issues</th>
+          <th class="text-end">Detail</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for row in feedback.rows %}
+        <tr>
+          <td class="font-monospace">{{ row.tripProposalCode }}</td>
+          <td>
+            {% if row.tripId %}
+              <a class="font-monospace text-decoration-none" href="{{ url_for('dispatch.trip_detail', trip_id=row.tripId) }}">{{ row.tripCode }}</a>
+            {% else %}
+              <span class="text-muted">Not converted</span>
+            {% endif %}
+          </td>
+          <td class="font-monospace">{{ row.originFacilityCode or '-' }}</td>
+          <td class="font-monospace">{{ row.destinationFacilityCode or '-' }}</td>
+          <td class="text-end">{{ row.estimatedParcels if row.estimatedParcels is not none else 'Not available' }}</td>
+          <td class="text-end">{{ row.actualParcels if row.actualParcels is not none else 'Not available' }}</td>
+          <td>
+            {% if row.demandAccuracyStatus == 'CLOSE' %}
+              <span class="badge bg-success">CLOSE</span>
+            {% elif row.demandAccuracyStatus == 'TOO_LOW' %}
+              <span class="badge bg-warning text-dark">TOO_LOW</span>
+            {% elif row.demandAccuracyStatus == 'TOO_HIGH' %}
+              <span class="badge bg-warning text-dark">TOO_HIGH</span>
+            {% else %}
+              <span class="badge bg-secondary">INSUFFICIENT_DATA</span>
+            {% endif %}
+            <div class="small text-muted mt-1">{{ row.demandAccuracyMessage }}</div>
+          </td>
+          <td>
+            {% if row.executionOutcomeStatus == 'NORMAL' %}
+              <span class="badge bg-success">NORMAL</span>
+            {% elif row.executionOutcomeStatus in ['DELAYED', 'EXCEPTION_HEAVY'] %}
+              <span class="badge bg-warning text-dark">{{ row.executionOutcomeStatus }}</span>
+            {% elif row.executionOutcomeStatus in ['SHORTAGE_ISSUE', 'READINESS_ISSUE', 'RECONCILIATION_ISSUE'] %}
+              <span class="badge bg-danger">{{ row.executionOutcomeStatus }}</span>
+            {% else %}
+              <span class="badge bg-secondary">INSUFFICIENT_DATA</span>
+            {% endif %}
+          </td>
+          <td>
+            {% if row.mainIssues %}
+              {{ row.mainIssues | join('; ') }}
+            {% else %}
+              <span class="text-muted">No material issues</span>
+            {% endif %}
+          </td>
+          <td class="text-end">
+            <a class="btn btn-sm btn-outline-primary" href="{{ url_for('planning.trip_plan_detail', cycle_id=cycle._id, plan_id=row.tripProposalId) }}">Open</a>
+          </td>
+        </tr>
+        {% else %}
+        <tr><td colspan="10" class="text-center text-muted py-4">No proposals match current filters.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<div class="row g-4 mb-4">
+  <div class="col-lg-6">
+    <div class="card border-0 shadow-sm h-100">
+      <div class="card-header bg-white fw-semibold py-2 small"><i class="bi bi-sign-turn-right me-2 text-primary"></i>Lane Feedback Patterns</div>
+      <div class="table-responsive">
+        <table class="table table-sm align-middle mb-0">
+          <thead class="table-light">
+            <tr>
+              <th>Lane</th>
+              <th class="text-end">Proposals</th>
+              <th class="text-end">Too Low</th>
+              <th class="text-end">Too High</th>
+              <th class="text-end">Shortage</th>
+              <th class="text-end">Delay</th>
+              <th class="text-end">Discrepancy</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for lane in feedback.laneSummary %}
+            <tr>
+              <td class="font-monospace">{{ lane.laneCode }}</td>
+              <td class="text-end">{{ lane.proposalCount }}</td>
+              <td class="text-end">{{ lane.tooLowCount }}</td>
+              <td class="text-end">{{ lane.tooHighCount }}</td>
+              <td class="text-end">{{ lane.shortageCount }}</td>
+              <td class="text-end">{{ lane.delayCount }}</td>
+              <td class="text-end">{{ lane.reconciliationCount }}</td>
+            </tr>
+            {% else %}
+            <tr><td colspan="7" class="text-center text-muted py-3">No lane data yet.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <div class="col-lg-6">
+    <div class="card border-0 shadow-sm h-100">
+      <div class="card-header bg-white fw-semibold py-2 small"><i class="bi bi-building me-2 text-primary"></i>Facility Feedback Patterns</div>
+      <div class="table-responsive">
+        <table class="table table-sm align-middle mb-0">
+          <thead class="table-light">
+            <tr>
+              <th>Facility</th>
+              <th class="text-end">Converted</th>
+              <th class="text-end">Readiness</th>
+              <th class="text-end">Shortage</th>
+              <th class="text-end">Unload Disc.</th>
+              <th class="text-end">Gate Pressure</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for facility in feedback.facilitySummary %}
+            <tr>
+              <td><span class="font-monospace">{{ facility.facilityCode }}</span> <span class="text-muted small">{{ facility.facilityName or '' }}</span></td>
+              <td class="text-end">{{ facility.convertedTrips }}</td>
+              <td class="text-end">{{ facility.readinessIssues }}</td>
+              <td class="text-end">{{ facility.shortageIssues }}</td>
+              <td class="text-end">{{ facility.unloadDiscrepancies }}</td>
+              <td class="text-end">{{ facility.gatePressureIssues }}</td>
+            </tr>
+            {% else %}
+            <tr><td colspan="6" class="text-center text-muted py-3">No facility data yet.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="card border-0 shadow-sm">
+  <div class="card-header bg-white fw-semibold py-2 small"><i class="bi bi-lightbulb me-2 text-primary"></i>Planner Recommendations</div>
+  <div class="card-body small">
+    {% if feedback.recommendations %}
+      <ul class="mb-0">
+        {% for message in feedback.recommendations %}
+        <li>{{ message }}</li>
+        {% endfor %}
+      </ul>
+    {% else %}
+      <div class="text-muted">No repeated planning pattern detected yet. Continue collecting execution outcomes.</div>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}

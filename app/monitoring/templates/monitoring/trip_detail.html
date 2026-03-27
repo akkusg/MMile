@@ -1,5 +1,21 @@
 {% extends "base.html" %}
 {% block title %}Trip Monitoring - {{ trip.tripCode }}{% endblock %}
+{% block extra_head %}
+<link
+  rel="stylesheet"
+  href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+  integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY="
+  crossorigin=""
+/>
+<style>
+  .trip-detail-map {
+    height: 420px;
+    border-radius: .8rem;
+    border: 1px solid #dbe3ec;
+    overflow: hidden;
+  }
+</style>
+{% endblock %}
 {% block content %}
 <div class="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2">
   <div>
@@ -30,6 +46,17 @@
         <hr>
         <div class="small text-secondary">Planned Departure</div>
         <div>{{ trip.plannedDepartureAt.strftime('%Y-%m-%d %H:%M') if trip.plannedDepartureAt else 'N/A' }}</div>
+        <hr>
+        <div class="small text-secondary">Trip Progress</div>
+        {% set pct = trip._progress.progressPercent if trip._progress else 0 %}
+        <div class="d-flex justify-content-between small mb-1">
+          <span>{{ trip._progress.progressLabel if trip._progress else 'N/A' }}</span>
+          <span class="fw-semibold">{{ pct }}%</span>
+        </div>
+        <div class="progress" style="height: .6rem;">
+          <div class="progress-bar {% if pct >= 100 %}bg-success{% elif pct >= 50 %}bg-info{% elif pct > 0 %}bg-warning{% else %}bg-secondary{% endif %}" style="width: {{ pct }}%;"></div>
+        </div>
+        <div class="small text-secondary mt-2">{{ trip._progress.etaText if trip._progress else '-' }}</div>
       </div>
     </div>
   </div>
@@ -50,6 +77,16 @@
         {% endif %}
       </div>
     </div>
+  </div>
+</div>
+
+<div class="card shadow-sm mb-3">
+  <div class="card-header bg-white d-flex justify-content-between align-items-center">
+    <div class="fw-semibold">Trip Map</div>
+    <small class="text-secondary">Live marker from latest telemetry; estimated when telemetry is missing.</small>
+  </div>
+  <div class="card-body p-2">
+    <div id="tripDetailMap" class="trip-detail-map"></div>
   </div>
 </div>
 
@@ -133,4 +170,81 @@
     </div>
   </div>
 </div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script
+  src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+  integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo="
+  crossorigin=""
+></script>
+<script>
+  (function () {
+    const payload = {{ map_payload | tojson }};
+    const mapEl = document.getElementById("tripDetailMap");
+    if (!mapEl || typeof L === "undefined") {
+      return;
+    }
+
+    const center = payload.center || { lat: 45.9432, lon: 24.9668 };
+    const map = L.map(mapEl).setView([center.lat, center.lon], 8);
+    L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+      maxZoom: 18,
+      attribution: "&copy; OpenStreetMap contributors"
+    }).addTo(map);
+
+    const bounds = [];
+
+    if (payload.origin && payload.origin.lat != null && payload.origin.lon != null) {
+      L.circleMarker([payload.origin.lat, payload.origin.lon], {
+        radius: 7,
+        color: "#14532d",
+        weight: 2,
+        fillColor: "#16a34a",
+        fillOpacity: 0.95
+      }).addTo(map).bindPopup(`<div class="small"><strong>Origin</strong><br>${payload.origin.facilityCode}</div>`);
+      bounds.push([payload.origin.lat, payload.origin.lon]);
+    }
+
+    if (payload.destination && payload.destination.lat != null && payload.destination.lon != null) {
+      L.circleMarker([payload.destination.lat, payload.destination.lon], {
+        radius: 7,
+        color: "#1d4ed8",
+        weight: 2,
+        fillColor: "#0d6efd",
+        fillOpacity: 0.95
+      }).addTo(map).bindPopup(`<div class="small"><strong>Destination</strong><br>${payload.destination.facilityCode}</div>`);
+      bounds.push([payload.destination.lat, payload.destination.lon]);
+    }
+
+    if (
+      payload.origin && payload.origin.lat != null && payload.origin.lon != null &&
+      payload.destination && payload.destination.lat != null && payload.destination.lon != null
+    ) {
+      L.polyline(
+        [[payload.origin.lat, payload.origin.lon], [payload.destination.lat, payload.destination.lon]],
+        { color: "#94a3b8", weight: 3, dashArray: "5,5" }
+      ).addTo(map);
+    }
+
+    if (payload.marker && payload.marker.lat != null && payload.marker.lon != null) {
+      L.circleMarker([payload.marker.lat, payload.marker.lon], {
+        radius: 9,
+        color: "#ffffff",
+        weight: 2,
+        fillColor: "#dc2626",
+        fillOpacity: 0.95
+      }).addTo(map).bindPopup(
+        `<div class="small"><strong>${payload.tripCode}</strong>` +
+        `<br>Progress: ${payload.progressPercent}% (${payload.progressLabel})` +
+        `<br>Source: ${payload.marker.source}${payload.marker.recordedAt ? `, ${payload.marker.recordedAt}` : ""}</div>`
+      );
+      bounds.push([payload.marker.lat, payload.marker.lon]);
+    }
+
+    if (bounds.length > 0) {
+      map.fitBounds(bounds, { padding: [24, 24] });
+    }
+  })();
+</script>
 {% endblock %}

@@ -197,6 +197,7 @@
           <th>Origin</th>
           <th>Destination</th>
           <th>Lane</th>
+          <th>Proposal Basis</th>
           <th>Departure</th>
           <th>Arrival</th>
           <th>Strategy</th>
@@ -226,6 +227,22 @@
               {% else %}—{% endif %}
             </td>
             <td class="font-monospace">{{ plan._lane.laneCode if plan._lane else '—' }}</td>
+            <td>
+              {% if plan.generationRunId %}
+                <div class="small">
+                  <span class="badge bg-info-subtle text-info-emphasis">Generated</span>
+                  <span class="text-muted">Known Demand</span>
+                </div>
+                <div class="small text-muted">
+                  {{ plan.knownShipmentCount | default(0) }} shipments · {{ plan.knownParcelCount | default(plan.plannedParcelCount or 0) }} parcels
+                  {% if plan.adrPresentFlag %}
+                  · ADR present
+                  {% endif %}
+                </div>
+              {% else %}
+                <span class="badge bg-light text-dark border">Manual</span>
+              {% endif %}
+            </td>
             <td>{{ plan.plannedDepartureAt.strftime('%Y-%m-%d %H:%M') if plan.plannedDepartureAt else '—' }}</td>
             <td>{{ plan.plannedArrivalAt.strftime('%Y-%m-%d %H:%M') if plan.plannedArrivalAt else '—' }}</td>
             <td>

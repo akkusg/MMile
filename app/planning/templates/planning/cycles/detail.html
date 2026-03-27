@@ -1,154 +1,529 @@
 {% extends "base.html" %}
-{% block title %}{{ cycle.cycleCode }} — Middle Mile{% endblock %}
+{% block title %}{{ cycle.cycleCode }} - Middle Mile{% endblock %}
 
 {% block content %}
 
-{# ── Status badge colours ── #}
 {% set status_color = {
-    'DRAFT':       'secondary',
+    'DRAFT': 'secondary',
+  'GENERATED': 'primary',
     'IN_PROGRESS': 'primary',
-    'APPROVED':    'success',
-    'PUBLISHED':   'info',
-    'CANCELLED':   'danger',
+  'UNDER_REVIEW': 'warning',
+    'APPROVED': 'success',
+  'PARTIALLY_RELEASED': 'info',
+  'RELEASED': 'info',
+    'PUBLISHED': 'info',
+  'FROZEN': 'dark',
+  'CLOSED': 'secondary',
+    'CANCELLED': 'danger'
 } %}
 {% set tp_color = {
-    'DRAFT':             'secondary',
-    'SYSTEM_PROPOSED':   'info',
-    'PLANNER_ADJUSTED':  'warning',
-    'APPROVED':          'success',
-    'PUBLISHED':         'primary',
-    'CANCELLED':         'danger',
+    'DRAFT': 'secondary',
+    'SYSTEM_PROPOSED': 'info',
+    'PLANNER_ADJUSTED': 'warning',
+    'APPROVED': 'success',
+  'REJECTED': 'danger',
+  'CONVERTED': 'primary',
+    'PUBLISHED': 'primary',
+    'CANCELLED': 'danger'
 } %}
 
-{# ── Page header ── #}
 <div class="page-header d-flex justify-content-between align-items-center">
   <div>
     <nav aria-label="breadcrumb" class="mb-1">
       <ol class="breadcrumb mb-0 small">
-        <li class="breadcrumb-item"><a href="{{ url_for('planning.cycle_list') }}">Planning Cycles</a></li>
+        <li class="breadcrumb-item"><a href="{{ url_for('planning.cycle_list') }}">Plan Runs</a></li>
         <li class="breadcrumb-item active">{{ cycle.cycleCode }}</li>
       </ol>
     </nav>
-    <h1 class="h4 mb-0 font-monospace">{{ cycle.cycleCode }}</h1>
+    <h1 class="h4 mb-0 font-monospace">Plan Run {{ cycle.cycleCode }}</h1>
   </div>
   <div class="d-flex gap-2">
-    <a href="{{ url_for('planning.cycle_board', cycle_id=cycle._id) }}"
-       class="btn btn-outline-secondary btn-sm">
+    <a href="{{ url_for('planning.cadence_overview') }}" class="btn btn-outline-secondary btn-sm">
+      <i class="bi bi-calendar-event me-1"></i>Cadence
+    </a>
+    <a href="{{ url_for('planning.template_list') }}" class="btn btn-outline-info btn-sm">
+      <i class="bi bi-layout-text-window-reverse me-1"></i>Templates
+    </a>
+    <a href="{{ url_for('planning.cycle_board', cycle_id=cycle._id) }}" class="btn btn-outline-secondary btn-sm">
       <i class="bi bi-kanban me-1"></i>Planning Board
     </a>
-    <a href="{{ url_for('planning.trip_plan_new', cycle_id=cycle._id) }}"
-       class="btn btn-primary btn-sm">
-      <i class="bi bi-plus-lg me-1"></i>Add Trip Plan
+    <a href="{{ url_for('planning.cycle_feedback', cycle_id=cycle._id) }}" class="btn btn-outline-success btn-sm">
+      <i class="bi bi-graph-up-arrow me-1"></i>Plan Feedback
     </a>
-    <a href="{{ url_for('planning.cycle_edit', cycle_id=cycle._id) }}"
-       class="btn btn-outline-primary btn-sm">
-      <i class="bi bi-pencil me-1"></i>Edit
+    <a href="{{ url_for('planning.cycle_scenario', cycle_id=cycle._id) }}" class="btn btn-outline-warning btn-sm">
+      <i class="bi bi-sliders2 me-1"></i>Run Scenario
+    </a>
+    <a href="{{ url_for('planning.calibration_list') }}" class="btn btn-outline-info btn-sm">
+      <i class="bi bi-tuning-2 me-1"></i>Calibration
+    </a>
+    <a href="{{ url_for('planning.trip_plan_new', cycle_id=cycle._id) }}" class="btn btn-outline-primary btn-sm">
+      <i class="bi bi-plus-lg me-1"></i>Add Manual Trip Proposal
     </a>
   </div>
 </div>
 
 {% include '_flash_messages.html' %}
 
-{# ── Cycle summary cards ── #}
 <div class="row g-3 mb-4">
-  <div class="col-md-3">
+  <div class="col-md-3"><div class="card border-0 shadow-sm h-100"><div class="card-body"><div class="text-muted small mb-1">Type</div><div class="fw-semibold">{{ cycle.cycleType | replace('_', ' ') | title }}</div></div></div></div>
+  <div class="col-md-3"><div class="card border-0 shadow-sm h-100"><div class="card-body"><div class="text-muted small mb-1">Planning Date</div><div class="fw-semibold">{{ cycle.planningDate.strftime('%Y-%m-%d') if cycle.planningDate else '-' }}</div></div></div></div>
+  <div class="col-md-3"><div class="card border-0 shadow-sm h-100"><div class="card-body"><div class="text-muted small mb-1">Status</div>{% set sc = status_color.get(cycle.status, 'secondary') %}<span class="badge bg-{{ sc }}-subtle text-{{ sc }}-emphasis fs-6">{{ cycle.status | replace('_', ' ') | title }}</span></div></div></div>
+  <div class="col-md-3"><div class="card border-0 shadow-sm h-100"><div class="card-body"><div class="text-muted small mb-1">Scope Facility</div><div class="fw-semibold">{% if cycle._scopeFacility %}<span class="font-monospace">{{ cycle._scopeFacility.facilityCode }}</span><span class="text-muted small ms-1">{{ cycle._scopeFacility.name }}</span>{% else %}<span class="text-muted fst-italic">Global</span>{% endif %}</div><div class="small text-muted mt-1">{% if source_template %}Template: <span class="font-monospace">{{ source_template.templateCode }}</span>{% else %}Template: Manual{% endif %}</div></div></div></div>
+</div>
+
+<div class="row g-3 mb-4">
+  <div class="col-md-3"><div class="card border-0 shadow-sm h-100"><div class="card-body"><div class="text-muted small">Freeze State</div>
+    {% if freeze_state.state == 'OPEN' %}<span class="badge bg-success">OPEN</span>{% endif %}
+    {% if freeze_state.state == 'APPROACHING_FREEZE' %}<span class="badge bg-warning text-dark">APPROACHING_FREEZE</span>{% endif %}
+    {% if freeze_state.state == 'FROZEN' %}<span class="badge bg-dark">FROZEN</span>{% endif %}
+    {% if freeze_state.state == 'OVERRIDDEN' %}<span class="badge bg-info">OVERRIDDEN</span>{% endif %}
+    <div class="small text-muted mt-1">{{ freeze_state.message }}</div></div></div></div>
+  <div class="col-md-3"><div class="card border-0 shadow-sm h-100"><div class="card-body"><div class="text-muted small">Manual Adjustments</div><div class="h4 mb-0">{{ intervention_summary.manualAdjustedProposalCount }}</div></div></div></div>
+  <div class="col-md-3"><div class="card border-0 shadow-sm h-100"><div class="card-body"><div class="text-muted small">Replan Generated</div><div class="h4 mb-0">{{ intervention_summary.replanGeneratedProposalCount }}</div></div></div></div>
+  <div class="col-md-3"><div class="card border-0 shadow-sm h-100"><div class="card-body"><div class="text-muted small">Freeze Overrides</div><div class="h4 mb-0 text-warning">{{ intervention_summary.freezeOverrideCount }}</div></div></div></div>
+</div>
+
+<div class="card border-0 shadow-sm mb-4">
+  <div class="card-header bg-white fw-semibold py-2 small"><i class="bi bi-diagram-3 me-2 text-primary"></i>Plan Run Status Progression</div>
+  <div class="card-body small">
+    <form method="POST" action="{{ url_for('planning.cycle_update_status', cycle_id=cycle._id) }}" class="row g-2 align-items-end">
+      <div class="col-md-4">
+        <label class="form-label mb-1">Status</label>
+        <select class="form-select form-select-sm" name="status">
+          {% for s in ['DRAFT','GENERATED','UNDER_REVIEW','APPROVED','PARTIALLY_RELEASED','RELEASED','FROZEN','CLOSED','CANCELLED'] %}
+          <option value="{{ s }}" {% if cycle.status == s %}selected{% endif %}>{{ s }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="col-md-6">
+        <label class="form-label mb-1">Reason</label>
+        <input class="form-control form-control-sm" name="reason" placeholder="Optional note for status change">
+      </div>
+      <div class="col-md-2">
+        <button class="btn btn-sm btn-outline-primary" type="submit">Update</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<div class="row g-3 mb-4">
+  <div class="col-lg-6">
     <div class="card border-0 shadow-sm h-100">
-      <div class="card-body">
-        <div class="text-muted small mb-1">Type</div>
-        <div class="fw-semibold">{{ cycle.cycleType | replace('_', ' ') | title }}</div>
+      <div class="card-header bg-white fw-semibold py-2 small"><i class="bi bi-tuning-2 me-2 text-primary"></i>Calibration Hints For This Plan Run</div>
+      <div class="card-body small">
+        {% if calibration_context.calibrationSuggestions %}
+          {% for profile in calibration_context.calibrationSuggestions[:5] %}
+          <div class="mb-2">
+            <span class="font-monospace">{{ profile._originFacility.facilityCode if profile._originFacility else '?' }} -> {{ profile._destinationFacility.facilityCode if profile._destinationFacility else '?' }}</span>
+            <span class="badge bg-warning text-dark ms-1">{{ profile.accuracyTrend }}</span>
+            <div class="text-muted">Current uplift {{ '%.2f'|format(profile.currentUpliftFactor or 0) }}, suggested {{ '%.2f'|format(profile.suggestedUpliftFactor or 0) }} ({{ profile.sampleRunCount }} runs)</div>
+          </div>
+          {% endfor %}
+        {% else %}
+          <span class="text-muted">No conservative calibration suggestion yet for this date context.</span>
+        {% endif %}
       </div>
     </div>
   </div>
-  <div class="col-md-3">
+  <div class="col-lg-6">
     <div class="card border-0 shadow-sm h-100">
-      <div class="card-body">
-        <div class="text-muted small mb-1">Planning Date</div>
-        <div class="fw-semibold">
-          {% if cycle.planningDate %}
-            {{ cycle.planningDate.strftime('%Y-%m-%d') }}
-          {% else %}
-            <span class="text-muted">—</span>
-          {% endif %}
-        </div>
-      </div>
-    </div>
-  </div>
-  <div class="col-md-3">
-    <div class="card border-0 shadow-sm h-100">
-      <div class="card-body">
-        <div class="text-muted small mb-1">Status</div>
-        {% set sc = status_color.get(cycle.status, 'secondary') %}
-        <span class="badge bg-{{ sc }}-subtle text-{{ sc }}-emphasis fs-6">
-          {{ cycle.status | replace('_', ' ') | title }}
-        </span>
-      </div>
-    </div>
-  </div>
-  <div class="col-md-3">
-    <div class="card border-0 shadow-sm h-100">
-      <div class="card-body">
-        <div class="text-muted small mb-1">Scope Facility</div>
-        <div class="fw-semibold">
-          {% if cycle._scopeFacility %}
-            <span class="font-monospace">{{ cycle._scopeFacility.facilityCode }}</span>
-            <span class="text-muted small ms-1">{{ cycle._scopeFacility.name }}</span>
-          {% else %}
-            <span class="text-muted fst-italic">Global</span>
-          {% endif %}
-        </div>
+      <div class="card-header bg-white fw-semibold py-2 small"><i class="bi bi-lightbulb me-2 text-primary"></i>Lane Tuning Suggestions</div>
+      <div class="card-body small">
+        {% if calibration_context.laneSuggestions %}
+          {% for suggestion in calibration_context.laneSuggestions[:4] %}
+          <div class="mb-2">
+            <div class="font-monospace">{{ suggestion.laneCode }}</div>
+            <ul class="mb-0">
+              {% for msg in suggestion.messages[:2] %}
+              <li>{{ msg }}</li>
+              {% endfor %}
+            </ul>
+          </div>
+          {% endfor %}
+        {% else %}
+          <span class="text-muted">No repeated lane tuning pattern detected yet.</span>
+        {% endif %}
       </div>
     </div>
   </div>
 </div>
 
-{# ── Authorisation & notes ── #}
-<div class="row g-3 mb-4">
-  <div class="col-md-6">
-    <div class="card border-0 shadow-sm h-100">
-      <div class="card-header bg-white fw-semibold py-2 small">
-        <i class="bi bi-person-check me-2 text-primary"></i>Authorisation
-      </div>
-      <div class="card-body">
-        <dl class="row mb-0 small">
-          <dt class="col-sm-4 text-muted fw-normal">Created by</dt>
-          <dd class="col-sm-8">{{ cycle.createdBy or '—' }}</dd>
-          <dt class="col-sm-4 text-muted fw-normal">Approved by</dt>
-          <dd class="col-sm-8">{{ cycle.approvedBy or '—' }}</dd>
-          <dt class="col-sm-4 text-muted fw-normal">Created at</dt>
-          <dd class="col-sm-8">{{ cycle.createdAt.strftime('%Y-%m-%d %H:%M') if cycle.createdAt else '—' }}</dd>
-          <dt class="col-sm-4 text-muted fw-normal">Updated at</dt>
-          <dd class="col-sm-8 mb-0">{{ cycle.updatedAt.strftime('%Y-%m-%d %H:%M') if cycle.updatedAt else '—' }}</dd>
-        </dl>
-      </div>
-    </div>
+<div class="card border-0 shadow-sm mb-4">
+  <div class="card-header bg-white fw-semibold py-2 small"><i class="bi bi-clock-history me-2 text-primary"></i>Recent Scenarios</div>
+  <div class="table-responsive">
+    <table class="table table-sm align-middle mb-0">
+      <thead class="table-light">
+        <tr>
+          <th>Scenario</th>
+          <th>Type</th>
+          <th class="text-end">Base Proposals</th>
+          <th class="text-end">Simulated</th>
+          <th class="text-end">Shortage Delta</th>
+          <th>Created</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for scn in recent_scenarios %}
+        <tr>
+          <td class="font-monospace">{{ scn.scenarioCode }}</td>
+          <td>{{ scn.scenarioType }}</td>
+          <td class="text-end">{{ scn.resultSummary.baseProposalCount if scn.resultSummary else '-' }}</td>
+          <td class="text-end">{{ scn.resultSummary.simulatedProposalCount if scn.resultSummary else '-' }}</td>
+          <td class="text-end">{{ scn.resultSummary.shortageDelta if scn.resultSummary else '-' }}</td>
+          <td>{{ scn.createdAt.strftime('%Y-%m-%d %H:%M') if scn.createdAt else '-' }}</td>
+        </tr>
+        {% else %}
+        <tr><td colspan="6" class="text-center text-muted py-3">No scenarios run yet.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
   </div>
-  {% if cycle.notes %}
-  <div class="col-md-6">
-    <div class="card border-0 shadow-sm h-100">
-      <div class="card-header bg-white fw-semibold py-2 small">
-        <i class="bi bi-chat-left-text me-2 text-primary"></i>Notes
-      </div>
-      <div class="card-body small">{{ cycle.notes }}</div>
-    </div>
-  </div>
-  {% endif %}
 </div>
 
-{# ── Trip Plans table ── #}
+<div class="row g-3 mb-4">
+  <div class="col-lg-6">
+    <div class="card border-0 shadow-sm h-100">
+      <div class="card-header bg-white fw-semibold py-2 small"><i class="bi bi-play-btn me-2 text-primary"></i>Plan Run Executions</div>
+      <div class="table-responsive">
+        <table class="table table-sm align-middle mb-0">
+          <thead class="table-light"><tr><th>Type</th><th>Status</th><th>Triggered</th><th>Summary</th></tr></thead>
+          <tbody>
+            {% for ex in execution_history %}
+            <tr>
+              <td><span class="badge bg-secondary">{{ ex.executionType }}</span></td>
+              <td>{{ ex.status }}</td>
+              <td>{{ ex.triggeredAt.strftime('%Y-%m-%d %H:%M') if ex.triggeredAt else '-' }}</td>
+              <td class="small text-muted">{{ ex.summary.reason if ex.summary else '-' }}</td>
+            </tr>
+            {% else %}
+            <tr><td colspan="4" class="text-center text-muted py-3">No execution history yet.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+  <div class="col-lg-6">
+    <div class="card border-0 shadow-sm h-100">
+      <div class="card-header bg-white fw-semibold py-2 small"><i class="bi bi-journal-text me-2 text-primary"></i>Planning Change Log</div>
+      <div class="table-responsive">
+        <table class="table table-sm align-middle mb-0">
+          <thead class="table-light"><tr><th>Change</th><th>Entity</th><th>When</th><th>Reason</th></tr></thead>
+          <tbody>
+            {% for log in change_logs %}
+            <tr>
+              <td><span class="badge bg-light text-dark border">{{ log.changeType }}</span></td>
+              <td>{{ log.changedEntityType }}</td>
+              <td>{{ log.changedAt.strftime('%Y-%m-%d %H:%M') if log.changedAt else '-' }}</td>
+              <td class="small text-muted">{{ log.reason or '-' }}</td>
+            </tr>
+            {% else %}
+            <tr><td colspan="4" class="text-center text-muted py-3">No planning changes recorded yet.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="card border-0 shadow-sm mb-4">
+  <div class="card-header bg-white fw-semibold py-2 small"><i class="bi bi-magic me-2 text-primary"></i>Generate Trip Proposals</div>
+  <div class="card-body small">
+    <form method="POST" action="{{ url_for('planning.cycle_generate_proposals', cycle_id=cycle._id) }}">
+      <input type="hidden" name="executionType" value="MANUAL">
+      <div class="row g-3">
+        <div class="col-md-3">
+          <div class="form-check mt-1">
+            <input class="form-check-input" type="checkbox" id="includeForecastUplift" name="includeForecastUplift" checked>
+            <label class="form-check-label" for="includeForecastUplift">Include Forecast Uplift</label>
+          </div>
+        </div>
+        <div class="col-md-3">
+          <div class="form-check mt-1">
+            <input class="form-check-input" type="checkbox" id="autoSuggestVehicles" name="autoSuggestVehicles" checked>
+            <label class="form-check-label" for="autoSuggestVehicles">Auto Suggest Vehicles</label>
+          </div>
+        </div>
+        <div class="col-md-3">
+          <div class="form-check mt-1">
+            <input class="form-check-input" type="checkbox" id="splitDedicatedHandlingSeparately" name="splitDedicatedHandlingSeparately" checked>
+            <label class="form-check-label" for="splitDedicatedHandlingSeparately">Split Dedicated Handling</label>
+          </div>
+        </div>
+        <div class="col-md-3">
+          <div class="form-check mt-1">
+            <input class="form-check-input" type="checkbox" id="allowAdrMixingWarnings" name="allowAdrMixingWarnings">
+            <label class="form-check-label" for="allowAdrMixingWarnings">Allow ADR Mixing (Warning)</label>
+          </div>
+        </div>
+        <div class="col-md-3">
+          <label class="form-label">Uplift Override</label>
+          <input class="form-control form-control-sm" type="number" step="0.01" min="0" name="upliftFactorOverride" placeholder="Optional">
+        </div>
+        <div class="col-md-3">
+          <label class="form-label">Minimum Parcels</label>
+          <input class="form-control form-control-sm" type="number" step="1" min="1" name="minParcelThreshold" value="1">
+        </div>
+        <div class="col-md-3">
+          <label class="form-label">Vehicle Candidate Warning Threshold</label>
+          <input class="form-control form-control-sm" type="number" step="1" min="1" name="minCandidateVehicleCountWarningThreshold" value="1">
+        </div>
+        <div class="col-md-3">
+          <div class="form-check mt-4">
+            <input class="form-check-input" type="checkbox" id="generateWithoutResolvedLane" name="generateWithoutResolvedLane" checked>
+            <label class="form-check-label" for="generateWithoutResolvedLane">Allow Unresolved Lane</label>
+          </div>
+        </div>
+        <div class="col-md-6">
+          <label class="form-label">Generation Reason</label>
+          <input class="form-control form-control-sm" name="reason" placeholder="Reason for manual generation (optional)">
+        </div>
+        <div class="col-md-3">
+          <div class="form-check mt-4">
+            <input class="form-check-input" type="checkbox" id="allowFreezeOverride" name="allowFreezeOverride" value="1">
+            <label class="form-check-label" for="allowFreezeOverride">Use Freeze Override</label>
+          </div>
+        </div>
+      </div>
+      <div class="mt-3">
+        <button class="btn btn-primary btn-sm" type="submit"><i class="bi bi-play-circle me-1"></i>Generate Trip Proposals</button>
+      </div>
+    </form>
+
+    {% if generation_summary %}
+      <hr>
+      <div class="alert alert-light border mb-2">
+        <div class="d-flex justify-content-between flex-wrap gap-2">
+          <span><strong>Run:</strong> <span class="font-monospace">{{ generation_summary.runId }}</span></span>
+          <span><strong>Generated:</strong> {{ generation_summary.createdProposalCount }}</span>
+          <span><strong>Replaced:</strong> {{ generation_summary.removedProposalCount }}</span>
+          <span><strong>Locked Kept:</strong> {{ generation_summary.lockedExistingCount }}</span>
+        </div>
+      </div>
+      {% if generation_summary.warnings %}
+      <div class="alert alert-warning py-2 mb-0">
+        {% for warning in generation_summary.warnings[:4] %}
+          <div><i class="bi bi-exclamation-triangle me-1"></i>{{ warning }}</div>
+        {% endfor %}
+      </div>
+      {% endif %}
+    {% endif %}
+  </div>
+</div>
+
+<div class="row g-3 mb-4">
+  <div class="col-lg-8">
+    <div class="card border-0 shadow-sm h-100">
+      <div class="card-header bg-white fw-semibold py-2 small"><i class="bi bi-arrow-repeat me-2 text-primary"></i>Controlled Replan</div>
+      <div class="card-body small">
+        <form method="POST" action="{{ url_for('planning.cycle_replan', cycle_id=cycle._id) }}" class="row g-2 align-items-end">
+          <div class="col-md-8">
+            <label class="form-label mb-1">Replan Reason (required)</label>
+            <input class="form-control form-control-sm" name="reason" required placeholder="Demand update, exception recovery, or operational change">
+          </div>
+          <div class="col-md-2">
+            <div class="form-check mt-4">
+              <input class="form-check-input" type="checkbox" id="replanForecast" name="includeForecastUplift" checked>
+              <label class="form-check-label" for="replanForecast">Forecast</label>
+            </div>
+          </div>
+          <div class="col-md-2">
+            <button class="btn btn-sm btn-warning" type="submit">Run Replan</button>
+          </div>
+          <div class="col-md-4">
+            <div class="form-check mt-1">
+              <input class="form-check-input" type="checkbox" id="replanOverride" name="allowFreezeOverride" value="1">
+              <label class="form-check-label" for="replanOverride">Allow freeze override (with reason)</label>
+            </div>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+  <div class="col-lg-4">
+    <div class="card border-0 shadow-sm h-100">
+      <div class="card-header bg-white fw-semibold py-2 small"><i class="bi bi-shield-lock me-2 text-primary"></i>Freeze Override</div>
+      <div class="card-body small">
+        <form method="POST" action="{{ url_for('planning.cycle_freeze_override', cycle_id=cycle._id) }}" class="row g-2">
+          <div class="col-12">
+            <label class="form-label mb-1">Reason</label>
+            <input class="form-control form-control-sm" name="reason" placeholder="Why override freeze?" required>
+          </div>
+          <div class="col-6">
+            <label class="form-label mb-1">Minutes</label>
+            <input class="form-control form-control-sm" type="number" min="5" max="240" name="minutes" value="45">
+          </div>
+          <div class="col-6 d-flex align-items-end">
+            <button class="btn btn-sm btn-outline-warning w-100" type="submit">Apply Override</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="row g-3 mb-4">
+  <div class="col-md-2"><div class="card border-0 shadow-sm h-100"><div class="card-body"><div class="text-muted small">Generated</div><div class="h4 mb-0">{{ review_summary.generatedProposalCount }}</div></div></div></div>
+  <div class="col-md-2"><div class="card border-0 shadow-sm h-100"><div class="card-body"><div class="text-muted small">Known Parcels</div><div class="h4 mb-0">{{ review_summary.totalKnownParcelCount }}</div></div></div></div>
+  <div class="col-md-2"><div class="card border-0 shadow-sm h-100"><div class="card-body"><div class="text-muted small">Forecast Parcels</div><div class="h4 mb-0">{{ review_summary.totalForecastAdditionalParcelCount }}</div></div></div></div>
+  <div class="col-md-2"><div class="card border-0 shadow-sm h-100"><div class="card-body"><div class="text-muted small">Vehicle Suggested</div><div class="h4 mb-0">{{ review_summary.vehicleSuggestedCount }}</div></div></div></div>
+  <div class="col-md-2"><div class="card border-0 shadow-sm h-100"><div class="card-body"><div class="text-muted small">Vehicle Shortage</div><div class="h4 mb-0 text-danger">{{ review_summary.vehicleShortageCount }}</div></div></div></div>
+  <div class="col-md-2"><div class="card border-0 shadow-sm h-100"><div class="card-body"><div class="text-muted small">Compatibility Warnings</div><div class="h4 mb-0 text-warning">{{ review_summary.compatibilityWarningCount }}</div></div></div></div>
+</div>
+
+<div class="row g-3 mb-4">
+  <div class="col-md-2"><div class="card border-0 shadow-sm h-100"><div class="card-body"><div class="text-muted small">Reviewable</div><div class="h4 mb-0">{{ review_summary.reviewableCount }}</div></div></div></div>
+  <div class="col-md-2"><div class="card border-0 shadow-sm h-100"><div class="card-body"><div class="text-muted small">Approved</div><div class="h4 mb-0 text-success">{{ review_summary.approvedCount }}</div></div></div></div>
+  <div class="col-md-2"><div class="card border-0 shadow-sm h-100"><div class="card-body"><div class="text-muted small">Rejected</div><div class="h4 mb-0 text-danger">{{ review_summary.rejectedCount }}</div></div></div></div>
+  <div class="col-md-2"><div class="card border-0 shadow-sm h-100"><div class="card-body"><div class="text-muted small">Converted</div><div class="h4 mb-0 text-primary">{{ review_summary.convertedCount }}</div></div></div></div>
+  <div class="col-md-2"><div class="card border-0 shadow-sm h-100"><div class="card-body"><div class="text-muted small">Needs Attention</div><div class="h4 mb-0 text-warning">{{ review_summary.needsAttentionCount }}</div></div></div></div>
+  <div class="col-md-2"><div class="card border-0 shadow-sm h-100"><div class="card-body"><div class="text-muted small">Total Proposals</div><div class="h4 mb-0">{{ review_summary.totalProposalCount }}</div></div></div></div>
+</div>
+
+<div class="row g-3 mb-4">
+  <div class="col-md-2"><div class="card border-0 shadow-sm h-100"><div class="card-body"><div class="text-muted small">Trips Reserved</div><div class="h4 mb-0 text-primary">{{ review_summary.reservedTripsCount }}</div></div></div></div>
+  <div class="col-md-2"><div class="card border-0 shadow-sm h-100"><div class="card-body"><div class="text-muted small">Trips Confirmed</div><div class="h4 mb-0 text-success">{{ review_summary.confirmedTripsCount }}</div></div></div></div>
+  <div class="col-md-2"><div class="card border-0 shadow-sm h-100"><div class="card-body"><div class="text-muted small">Trips Uncovered</div><div class="h4 mb-0 text-warning">{{ review_summary.uncoveredTripsCount }}</div></div></div></div>
+  <div class="col-md-2"><div class="card border-0 shadow-sm h-100"><div class="card-body"><div class="text-muted small">Trips Conflict</div><div class="h4 mb-0 text-danger">{{ review_summary.conflictTripsCount }}</div></div></div></div>
+  <div class="col-md-2"><div class="card border-0 shadow-sm h-100"><div class="card-body"><div class="text-muted small">Ready For Ops</div><div class="h4 mb-0 text-success">{{ review_summary.readyForOpsCount }}</div></div></div></div>
+</div>
+
+<div class="row g-3 mb-4">
+  <div class="col-md-3"><div class="card border-0 shadow-sm h-100"><div class="card-body"><div class="text-muted small">Dedicated Required</div><div class="h4 mb-0">{{ review_summary.dedicatedRequiredCount }}</div></div></div></div>
+  <div class="col-md-3"><div class="card border-0 shadow-sm h-100"><div class="card-body"><div class="text-muted small">ADR Proposals</div><div class="h4 mb-0">{{ review_summary.adrProposalCount }}</div></div></div></div>
+  <div class="col-md-3"><div class="card border-0 shadow-sm h-100"><div class="card-body"><div class="text-muted small">Split Groups</div><div class="h4 mb-0">{{ review_summary.splitDemandGroupCount }}</div></div></div></div>
+  <div class="col-md-3"><div class="card border-0 shadow-sm h-100"><div class="card-body"><div class="text-muted small">Unresolved Lane</div><div class="h4 mb-0">{{ review_summary.unresolvedLaneCount }}</div></div></div></div>
+</div>
+
+{% if economics_tradeoff %}
+<div class="card border-0 shadow-sm mb-4">
+  <div class="card-header bg-white fw-semibold py-2 small"><i class="bi bi-cash-coin me-2 text-primary"></i>Planning Trade-off Visibility</div>
+  <div class="card-body small">
+    <div class="row g-2 mb-3">
+      <div class="col-md-3"><div class="border rounded p-2 bg-light-subtle"><div class="text-muted small">Estimated Total Cost</div><div class="h6 mb-0">{{ economics_tradeoff.summary.estimatedTotalCost }} RON</div></div></div>
+      <div class="col-md-3"><div class="border rounded p-2 bg-light-subtle"><div class="text-muted small">Average Cost / Proposal</div><div class="h6 mb-0">{{ economics_tradeoff.summary.avgEstimatedCost }} RON</div></div></div>
+      <div class="col-md-3"><div class="border rounded p-2 bg-light-subtle"><div class="text-muted small">Average Cost / Parcel</div><div class="h6 mb-0">{{ economics_tradeoff.summary.avgCostPerParcel if economics_tradeoff.summary.avgCostPerParcel is not none else '-' }}</div></div></div>
+      <div class="col-md-3"><div class="border rounded p-2 bg-light-subtle"><div class="text-muted small">High Risk Proposals</div><div class="h6 mb-0 text-danger">{{ economics_tradeoff.summary.highRiskCount }}</div></div></div>
+    </div>
+
+    {% if economics_tradeoff.hints %}
+    <div class="alert alert-warning py-2 mb-3">
+      {% for hint in economics_tradeoff.hints %}
+      <div>{{ hint }}</div>
+      {% endfor %}
+    </div>
+    {% endif %}
+
+    <div class="table-responsive">
+      <table class="table table-sm align-middle mb-0">
+        <thead class="table-light">
+          <tr>
+            <th>Proposal</th>
+            <th>Lane</th>
+            <th>Strategy</th>
+            <th class="text-end">Est. Cost</th>
+            <th class="text-end">Cost / Parcel</th>
+            <th>Risk</th>
+            <th>Trade-off</th>
+            <th>Method</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for row in economics_tradeoff.rows[:10] %}
+          <tr>
+            <td><a class="font-monospace text-decoration-none" href="{{ url_for('planning.trip_plan_detail', cycle_id=cycle._id, plan_id=row.tripProposalId) }}">{{ row.tripProposalCode }}</a></td>
+            <td class="font-monospace">{{ row.laneCode }}</td>
+            <td>{{ row.serviceStrategy }}</td>
+            <td class="text-end fw-semibold">{{ row.cost }}</td>
+            <td class="text-end">{{ row.costPerParcel if row.costPerParcel is not none else '-' }}</td>
+            <td><span class="badge {% if row.risk == 'HIGH' %}bg-danger{% elif row.risk == 'MEDIUM' %}bg-warning text-dark{% else %}bg-success{% endif %}">{{ row.risk }}</span></td>
+            <td><span class="badge bg-light text-dark border">{{ row.tradeoffTag }}</span></td>
+            <td class="small">{{ row.method }}</td>
+          </tr>
+          {% else %}
+          <tr><td colspan="8" class="text-center text-muted py-2">No trade-off rows available.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+{% endif %}
+
 <div class="card border-0 shadow-sm">
   <div class="card-header bg-white d-flex justify-content-between align-items-center py-2">
-    <span class="fw-semibold">
-      <i class="bi bi-truck me-2 text-primary"></i>Trip Plans
-      <span class="badge bg-light text-dark border ms-1">{{ trip_plans | length }}</span>
-    </span>
-    <a href="{{ url_for('planning.trip_plan_new', cycle_id=cycle._id) }}"
-       class="btn btn-sm btn-primary">
-      <i class="bi bi-plus-lg me-1"></i>Add Trip Plan
-    </a>
-    <a href="{{ url_for('planning.cycle_board', cycle_id=cycle._id) }}"
-       class="btn btn-sm btn-outline-secondary ms-2">
-      <i class="bi bi-kanban me-1"></i>Board
-    </a>
+    <span class="fw-semibold"><i class="bi bi-truck me-2 text-primary"></i>Trip Proposals <span class="badge bg-light text-dark border ms-1">{{ trip_plans | length }}</span></span>
+  </div>
+
+  <div class="card-body border-bottom">
+    <form method="GET" action="{{ url_for('planning.cycle_detail', cycle_id=cycle._id) }}" class="row g-2 align-items-end small">
+      <div class="col-md-3">
+        <label class="form-label mb-1">Status</label>
+        <select class="form-select form-select-sm" name="proposalStatus">
+          <option value="">All statuses</option>
+          {% for s in proposal_statuses %}
+          <option value="{{ s.value }}" {% if filters.proposalStatus == s.value %}selected{% endif %}>{{ s.value | replace('_', ' ') | title }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="col-md-4">
+        <label class="form-label mb-1">Review Filter</label>
+        <select class="form-select form-select-sm" name="reviewFilter">
+          <option value="" {% if not filters.reviewFilter %}selected{% endif %}>All proposals</option>
+          <option value="reviewable" {% if filters.reviewFilter == 'reviewable' %}selected{% endif %}>Reviewable now</option>
+          <option value="approved_pending_conversion" {% if filters.reviewFilter == 'approved_pending_conversion' %}selected{% endif %}>Approved pending conversion</option>
+          <option value="converted" {% if filters.reviewFilter == 'converted' %}selected{% endif %}>Converted / linked trip</option>
+          <option value="needs_attention" {% if filters.reviewFilter == 'needs_attention' %}selected{% endif %}>Needs attention</option>
+          <option value="converted_only" {% if filters.reviewFilter == 'converted_only' %}selected{% endif %}>Converted only</option>
+          <option value="reserved_only" {% if filters.reviewFilter == 'reserved_only' %}selected{% endif %}>Reserved only</option>
+          <option value="uncovered_only" {% if filters.reviewFilter == 'uncovered_only' %}selected{% endif %}>Uncovered only</option>
+          <option value="conflict_only" {% if filters.reviewFilter == 'conflict_only' %}selected{% endif %}>Conflict only</option>
+        </select>
+      </div>
+      <div class="col-md-5 d-flex gap-2">
+        <button class="btn btn-sm btn-outline-primary" type="submit">Apply Filters</button>
+        <a class="btn btn-sm btn-outline-secondary" href="{{ url_for('planning.cycle_detail', cycle_id=cycle._id) }}">Clear</a>
+      </div>
+    </form>
+  </div>
+
+  <div class="card-body border-bottom small">
+    <form method="POST" action="{{ url_for('planning.trip_plan_bulk_review_action', cycle_id=cycle._id) }}" id="bulkActionForm" class="row g-2 align-items-end">
+      <div class="col-md-4">
+        <label class="form-label mb-1">Bulk Action</label>
+        <select class="form-select form-select-sm" name="action" required>
+          <option value="">Select action</option>
+          <option value="approve">Approve Selected</option>
+          <option value="send_back">Send Back Selected</option>
+          <option value="reject">Reject Selected</option>
+          <option value="convert">Convert Selected</option>
+        </select>
+      </div>
+      <div class="col-md-5">
+        <label class="form-label mb-1">Reviewer Note</label>
+        <input class="form-control form-control-sm" name="note" maxlength="240" placeholder="Optional note applied to non-conversion actions">
+      </div>
+      <div class="col-md-3 d-flex gap-2">
+        <button class="btn btn-sm btn-primary" type="submit">Apply to Selected</button>
+      </div>
+    </form>
+  </div>
+
+  <div class="card-body border-bottom small">
+    <form method="POST" action="{{ url_for('planning.cycle_trip_bulk_actions', cycle_id=cycle._id) }}" id="bulkTripActionForm" class="row g-2 align-items-end">
+      <div class="col-md-4">
+        <label class="form-label mb-1">Trip Commitment Action</label>
+        <select class="form-select form-select-sm" name="action" required>
+          <option value="">Select action</option>
+          <option value="reserve_suggested">Reserve Suggested Vehicles</option>
+          <option value="confirm_reservations">Confirm Reservations</option>
+        </select>
+      </div>
+      <div class="col-md-8 d-flex gap-2">
+        <button class="btn btn-sm btn-outline-primary" type="submit">Apply to Selected Converted Trips</button>
+      </div>
+    </form>
   </div>
 
   {% if trip_plans %}
@@ -156,75 +531,168 @@
     <table class="table table-hover align-middle mb-0 small">
       <thead class="table-light">
         <tr>
-          <th>Code</th>
-          <th>Lane</th>
-          <th>Origin → Destination</th>
-          <th>Departure</th>
-          <th>Arrival</th>
-          <th>Strategy</th>
+          <th><input type="checkbox" id="selectAllPlans"></th>
+          <th>Proposal</th>
           <th>Status</th>
+          <th>Origin</th>
+          <th>Destination</th>
+          <th>Lane</th>
+          <th class="text-end">Known</th>
+          <th class="text-end">Forecast</th>
+          <th class="text-end">Total</th>
+          <th>Vehicle Suggestion</th>
+          <th>Vehicle Status</th>
+          <th>Compatibility</th>
+          <th>Dedicated</th>
+          <th>Alerts</th>
+          <th>Trip</th>
+          <th>Commitment</th>
+          <th>Ops Handoff</th>
           <th class="text-end">Actions</th>
         </tr>
       </thead>
       <tbody>
         {% for plan in trip_plans %}
-        <tr>
-          <td>
-            <a href="{{ url_for('planning.trip_plan_detail', cycle_id=cycle._id, plan_id=plan._id) }}"
-               class="fw-semibold text-decoration-none font-monospace">
-              {{ plan.tripPlanCode }}
-            </a>
-          </td>
-          <td class="font-monospace">
-            {% if plan._lane %}{{ plan._lane.laneCode }}{% else %}—{% endif %}
-          </td>
-          <td>
-            {% if plan._originFacility %}
-              <span class="font-monospace">{{ plan._originFacility.facilityCode }}</span>
-            {% else %}—{% endif %}
-            <i class="bi bi-arrow-right mx-1 text-muted"></i>
-            {% if plan._destinationFacility %}
-              <span class="font-monospace">{{ plan._destinationFacility.facilityCode }}</span>
-            {% else %}—{% endif %}
-          </td>
-          <td class="text-nowrap">
-            {{ plan.plannedDepartureAt.strftime('%m-%d %H:%M') if plan.plannedDepartureAt else '—' }}
-          </td>
-          <td class="text-nowrap">
-            {{ plan.plannedArrivalAt.strftime('%m-%d %H:%M') if plan.plannedArrivalAt else '—' }}
-          </td>
-          <td>
-            {% if plan.serviceStrategy %}
-              <span class="text-muted small">{{ plan.serviceStrategy | replace('_', ' ') | title }}</span>
-            {% else %}—{% endif %}
-          </td>
-          <td>
-            {% set pc = tp_color.get(plan.status, 'secondary') %}
-            <span class="badge bg-{{ pc }}-subtle text-{{ pc }}-emphasis">
-              {{ plan.status | replace('_', ' ') | title }}
-            </span>
-          </td>
-          <td class="text-end">
-            <a href="{{ url_for('planning.trip_plan_detail', cycle_id=cycle._id, plan_id=plan._id) }}"
-               class="btn btn-sm btn-outline-secondary" title="View">
-              <i class="bi bi-eye"></i>
-            </a>
-            <a href="{{ url_for('planning.trip_plan_edit', cycle_id=cycle._id, plan_id=plan._id) }}"
-               class="btn btn-sm btn-outline-primary ms-1" title="Edit">
-              <i class="bi bi-pencil"></i>
-            </a>
-          </td>
-        </tr>
+          {% set unresolved = (plan.laneResolvedFlag is sameas false) %}
+          <tr>
+            <td>
+              <input type="checkbox" name="planIds" value="{{ plan._id }}" form="bulkActionForm" class="bulk-plan-check">
+              <input type="hidden" name="planIds" value="{{ plan._id }}" form="bulkTripActionForm" class="bulk-trip-plan-id" data-plan-id="{{ plan._id }}" disabled>
+            </td>
+            <td><a href="{{ url_for('planning.trip_plan_detail', cycle_id=cycle._id, plan_id=plan._id) }}" class="fw-semibold text-decoration-none font-monospace">{{ plan.tripPlanCode }}</a></td>
+            <td>
+              {% set st = plan.status or 'DRAFT' %}
+              {% set sc = tp_color.get(st, 'secondary') %}
+              <span class="badge bg-{{ sc }}-subtle text-{{ sc }}-emphasis">{{ st | replace('_', ' ') | title }}</span>
+            </td>
+            <td>{% if plan._originFacility %}<span class="font-monospace">{{ plan._originFacility.facilityCode }}</span>{% else %}-{% endif %}</td>
+            <td>{% if plan._destinationFacility %}<span class="font-monospace">{{ plan._destinationFacility.facilityCode }}</span>{% else %}-{% endif %}</td>
+            <td>{% if plan._lane %}<span class="font-monospace">{{ plan._lane.laneCode }}</span>{% else %}<span class="badge bg-warning-subtle text-warning-emphasis">Unresolved</span>{% endif %}</td>
+            <td class="text-end">{{ plan.knownParcelCount | default(0) }}</td>
+            <td class="text-end">{{ plan.forecastAdditionalParcelCount | default(0) }}</td>
+            <td class="text-end">{{ plan.plannedParcelCount | default(0) }}</td>
+            <td>
+              {% if plan.suggestedVehicleCode %}
+                <div class="font-monospace">{{ plan.suggestedVehicleCode }}</div>
+                <div class="text-muted">{{ plan.suggestedVehicleType or plan.requiredVehicleType or '-' }}</div>
+              {% else %}
+                <span class="text-muted">-</span>
+              {% endif %}
+            </td>
+            <td>
+              {% set vps = plan.vehiclePlanningStatus or 'UNKNOWN' %}
+              {% if vps == 'SUFFICIENT' %}
+                <span class="badge bg-success-subtle text-success-emphasis">Sufficient</span>
+              {% elif vps == 'LIMITED' %}
+                <span class="badge bg-warning-subtle text-warning-emphasis">Limited</span>
+              {% elif vps == 'SHORTAGE' %}
+                <span class="badge bg-danger-subtle text-danger-emphasis">Shortage</span>
+              {% else %}
+                <span class="badge bg-secondary-subtle text-secondary-emphasis">Unknown</span>
+              {% endif %}
+              <div class="text-muted">{{ plan.matchingVehicleCount | default(0) }} candidate(s)</div>
+            </td>
+            <td>
+              {% set cs = plan.compatibilityStatus or 'ALLOWED' %}
+              {% if cs == 'ALLOWED' %}
+                <span class="badge bg-success-subtle text-success-emphasis">Allowed</span>
+              {% elif cs == 'WARNING' %}
+                <span class="badge bg-warning-subtle text-warning-emphasis">Warning</span>
+              {% else %}
+                <span class="badge bg-danger-subtle text-danger-emphasis">Blocked Split</span>
+              {% endif %}
+            </td>
+            <td>
+              {% if plan.dedicatedVehicleRequiredFlag %}
+                <span class="badge bg-danger-subtle text-danger-emphasis">Required</span>
+              {% else %}
+                <span class="text-muted">No</span>
+              {% endif %}
+            </td>
+            <td>
+              {% if plan.adrPresentFlag %}<span class="badge bg-danger-subtle text-danger-emphasis me-1">ADR</span>{% endif %}
+              {% if unresolved %}<span class="badge bg-warning-subtle text-warning-emphasis me-1">Lane</span>{% endif %}
+              {% if plan.compatibilityStatus == 'WARNING' %}<span class="badge bg-warning-subtle text-warning-emphasis me-1">Compat</span>{% endif %}
+              {% if plan.vehiclePlanningStatus == 'SHORTAGE' %}<span class="badge bg-danger-subtle text-danger-emphasis">Vehicle</span>{% endif %}
+            </td>
+            <td>
+              {% if plan._trip %}
+                <a href="{{ url_for('dispatch.trip_detail', trip_id=plan._trip._id) }}" class="font-monospace text-decoration-none">{{ plan._trip.tripCode }}</a>
+              {% else %}
+                <span class="text-muted">-</span>
+              {% endif %}
+            </td>
+            <td>
+              {% if plan._trip %}
+                {% set cs = plan._trip._vehicleCommitmentState or 'NO_VEHICLE' %}
+                {% if cs == 'CONFIRMED' %}
+                  <span class="badge bg-success">CONFIRMED</span>
+                {% elif cs == 'RESERVED' %}
+                  <span class="badge bg-primary">RESERVED</span>
+                {% elif cs == 'SUGGESTED' %}
+                  <span class="badge bg-info-subtle text-info-emphasis">SUGGESTED</span>
+                {% elif cs == 'CONFLICT' %}
+                  <span class="badge bg-danger">CONFLICT</span>
+                {% else %}
+                  <span class="badge bg-secondary">NO_VEHICLE</span>
+                {% endif %}
+              {% else %}
+                <span class="text-muted">-</span>
+              {% endif %}
+            </td>
+            <td>
+              {% if plan._trip %}
+                {% set hs = plan._trip.opsHandoffStatus or 'NOT_READY' %}
+                {% if hs == 'HANDED_OVER' %}
+                  <span class="badge bg-success">HANDED_OVER</span>
+                {% elif hs == 'READY_FOR_OPS' %}
+                  <span class="badge bg-primary">READY_FOR_OPS</span>
+                {% else %}
+                  <span class="badge bg-secondary">NOT_READY</span>
+                {% endif %}
+              {% else %}
+                <span class="text-muted">-</span>
+              {% endif %}
+            </td>
+            <td class="text-end">
+              <a href="{{ url_for('planning.trip_plan_detail', cycle_id=cycle._id, plan_id=plan._id) }}" class="btn btn-sm btn-outline-secondary" title="View"><i class="bi bi-eye"></i></a>
+              {% if plan._reviewState and plan._reviewState.canEdit %}
+              <a href="{{ url_for('planning.trip_plan_edit', cycle_id=cycle._id, plan_id=plan._id) }}" class="btn btn-sm btn-outline-primary ms-1" title="Edit"><i class="bi bi-pencil"></i></a>
+              {% endif %}
+            </td>
+          </tr>
         {% endfor %}
       </tbody>
     </table>
   </div>
   {% else %}
-  <div class="card-body text-center text-muted py-4">
-    <i class="bi bi-truck fs-2"></i>
-    <p class="mt-2 mb-0">No trip plans yet.</p>
-  </div>
+    <div class="card-body text-center text-muted py-4"><i class="bi bi-truck fs-2"></i><p class="mt-2 mb-0">No Trip Proposals yet for this Plan Run.</p></div>
   {% endif %}
 </div>
+
+<script>
+(function () {
+  const selectAll = document.getElementById('selectAllPlans');
+  if (!selectAll) return;
+  const checks = Array.from(document.querySelectorAll('.bulk-plan-check'));
+  const hiddenTripIds = Array.from(document.querySelectorAll('.bulk-trip-plan-id'));
+  function syncTripFormSelection() {
+    const selected = new Set(
+      checks.filter(function (el) { return el.checked; }).map(function (el) { return el.value; })
+    );
+    hiddenTripIds.forEach(function (hidden) {
+      hidden.disabled = !selected.has(hidden.dataset.planId);
+    });
+  }
+  selectAll.addEventListener('change', function () {
+    checks.forEach(function (el) { el.checked = selectAll.checked; });
+    syncTripFormSelection();
+  });
+  checks.forEach(function (el) {
+    el.addEventListener('change', syncTripFormSelection);
+  });
+  syncTripFormSelection();
+})();
+</script>
 
 {% endblock %}

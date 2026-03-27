@@ -1,0 +1,120 @@
+{% extends 'base.html' %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-4">
+  <div>
+    <h2 class="h4 mb-1">{{ 'Edit Vehicle' if vehicle else 'Create Vehicle' }}</h2>
+    <p class="text-muted mb-0">Maintain vehicle profile used by planning and dispatch readiness checks.</p>
+  </div>
+  <a class="btn btn-outline-secondary" href="{{ url_for('vehicles.vehicle_list') }}">Back to Fleet</a>
+</div>
+
+<div class="card border-0 shadow-sm">
+  <div class="card-body">
+    <form method="post" action="{{ action_url }}" class="row g-3">
+      <div class="col-md-4">
+        <label class="form-label">Vehicle Code</label>
+        <input name="vehicleCode" class="form-control" required value="{{ form_data.vehicleCode or '' }}">
+      </div>
+      <div class="col-md-4">
+        <label class="form-label">Plate Number</label>
+        <input name="plateNumber" class="form-control" value="{{ form_data.plateNumber or '' }}">
+      </div>
+      <div class="col-md-4">
+        <label class="form-label">Vehicle Type</label>
+        <select name="vehicleType" class="form-select" required>
+          <option value="">Select</option>
+          {% for item in vehicle_types %}
+            <option value="{{ item.value }}" {% if form_data.vehicleType == item.value %}selected{% endif %}>{{ item.value }}</option>
+          {% endfor %}
+        </select>
+      </div>
+
+      <div class="col-md-4">
+        <label class="form-label">Status</label>
+        <select name="status" class="form-select" required>
+          {% for item in statuses %}
+            <option value="{{ item.value }}" {% if form_data.status == item.value %}selected{% endif %}>{{ item.value }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="col-md-4">
+        <label class="form-label">Ownership</label>
+        <select name="ownershipType" class="form-select" required>
+          {% for item in ownership_types %}
+            <option value="{{ item.value }}" {% if form_data.ownershipType == item.value %}selected{% endif %}>{{ item.value }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="col-md-4">
+        <label class="form-label">Carrier Name (3PL)</label>
+        <input name="carrierName" class="form-control" value="{{ form_data.carrierName or '' }}">
+      </div>
+
+      <div class="col-md-6">
+        <label class="form-label">Home Facility</label>
+        <select name="homeFacilityId" class="form-select" required>
+          <option value="">Select</option>
+          {% for fac in active_facilities %}
+            <option value="{{ fac._id }}" {% if form_data.homeFacilityId == (fac._id|string) %}selected{% endif %}>{{ fac.facilityCode }} - {{ fac.name }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="col-md-6">
+        <label class="form-label">Current Facility</label>
+        <select name="currentFacilityId" class="form-select">
+          <option value="">Not set</option>
+          {% for fac in active_facilities %}
+            <option value="{{ fac._id }}" {% if form_data.currentFacilityId == (fac._id|string) %}selected{% endif %}>{{ fac.facilityCode }} - {{ fac.name }}</option>
+          {% endfor %}
+        </select>
+      </div>
+
+      <div class="col-md-4">
+        <label class="form-label">Capacity Weight (kg)</label>
+        <input name="capacityWeightKg" type="number" step="0.01" min="0" class="form-control" value="{{ form_data.capacityWeightKg or '' }}">
+      </div>
+      <div class="col-md-4">
+        <label class="form-label">Capacity Volume (m3)</label>
+        <input name="capacityVolumeM3" type="number" step="0.01" min="0" class="form-control" value="{{ form_data.capacityVolumeM3 or '' }}">
+      </div>
+      <div class="col-md-4">
+        <label class="form-label">Capacity Load Units</label>
+        <input name="capacityLoadUnits" type="number" step="1" min="0" class="form-control" value="{{ form_data.capacityLoadUnits or '' }}">
+      </div>
+
+      <div class="col-12">
+        <div class="form-check form-check-inline">
+          <input class="form-check-input" type="checkbox" id="supportsLinehaul" name="supportsLinehaul" {% if form_data.supportsLinehaul %}checked{% endif %}>
+          <label class="form-check-label" for="supportsLinehaul">Supports Linehaul</label>
+        </div>
+        <div class="form-check form-check-inline">
+          <input class="form-check-input" type="checkbox" id="supportsFeeder" name="supportsFeeder" {% if form_data.supportsFeeder %}checked{% endif %}>
+          <label class="form-check-label" for="supportsFeeder">Supports Feeder</label>
+        </div>
+        <div class="form-check form-check-inline">
+          <input class="form-check-input" type="checkbox" id="adrCertified" name="adrCertified" {% if form_data.adrCertified %}checked{% endif %}>
+          <label class="form-check-label" for="adrCertified">ADR Certified</label>
+        </div>
+        <div class="form-check form-check-inline">
+          <input class="form-check-input" type="checkbox" id="isActive" name="isActive" {% if form_data.isActive %}checked{% endif %}>
+          <label class="form-check-label" for="isActive">Active</label>
+        </div>
+      </div>
+
+      <div class="col-md-6">
+        <label class="form-label">Allowed ADR Classes (comma separated)</label>
+        <input name="allowedAdrClasses" class="form-control" placeholder="3, 8, 9" value="{{ form_data.allowedAdrClasses or '' }}">
+      </div>
+      <div class="col-md-6">
+        <label class="form-label">Notes</label>
+        <input name="notes" class="form-control" value="{{ form_data.notes or '' }}">
+      </div>
+
+      <div class="col-12 d-flex gap-2">
+        <button class="btn btn-primary" type="submit">{{ 'Save Changes' if vehicle else 'Create Vehicle' }}</button>
+        <a class="btn btn-outline-secondary" href="{{ url_for('vehicles.vehicle_list') }}">Cancel</a>
+      </div>
+    </form>
+  </div>
+</div>
+{% endblock %}

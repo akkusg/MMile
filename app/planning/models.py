@@ -41,6 +41,58 @@ Collection: trip_plans
 	createdAt:              datetime,
 	updatedAt:              datetime,
 }
+
+Collection: plan_run_templates
+{
+	_id:                           ObjectId,
+	templateCode:                  str,
+	name:                          str,
+	scopeType:                     str,
+	scopeFacilityId:               ObjectId|None,
+	laneTypeFilter:                str|None,
+	cycleType:                     str,
+	runTime:                       str,        # HH:MM
+	dayOfWeekMask:                 list[int],
+	freezeMinutesBeforeDeparture:  int,
+	includeForecastByDefault:      bool,
+	autoSuggestVehiclesByDefault:  bool,
+	splitPremiumByDefault:         bool,
+	adrStrictModeByDefault:        bool,
+	isActive:                      bool,
+	createdAt:                     datetime,
+	updatedAt:                     datetime,
+}
+
+Collection: plan_run_executions
+{
+	_id:               ObjectId,
+	planRunId:         ObjectId,
+	templateId:        ObjectId|None,
+	executionType:     str,
+	triggeredBy:       str|None,
+	triggeredAt:       datetime,
+	generationOptions: dict,
+	status:            str,
+	summary:           dict,
+	createdAt:         datetime,
+	updatedAt:         datetime,
+}
+
+Collection: plan_run_change_logs
+{
+	_id:                ObjectId,
+	planRunId:          ObjectId,
+	changeType:         str,
+	changedEntityType:  str,
+	changedEntityId:    str|None,
+	oldValueSummary:    dict|None,
+	newValueSummary:    dict|None,
+	reason:             str|None,
+	changedBy:          str|None,
+	changedAt:          datetime,
+	createdAt:          datetime,
+	updatedAt:          datetime,
+}
 """
 
 
@@ -53,3 +105,9 @@ def ensure_indexes():
 	db.trip_plans.create_index("tripPlanCode", unique=True)
 	db.trip_plans.create_index("planningCycleId")
 	db.trip_plans.create_index("laneId")
+	db.plan_run_templates.create_index("templateCode", unique=True)
+	db.plan_run_templates.create_index("isActive")
+	db.plan_run_executions.create_index("planRunId")
+	db.plan_run_executions.create_index("triggeredAt")
+	db.plan_run_change_logs.create_index("planRunId")
+	db.plan_run_change_logs.create_index("changedAt")

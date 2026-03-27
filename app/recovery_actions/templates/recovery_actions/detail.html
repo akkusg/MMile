@@ -1,0 +1,246 @@
+{% extends "base.html" %}
+{% block title %}{{ action.recoveryActionCode }} - Recovery Action{% endblock %}
+
+{% block content %}
+<div class="page-header d-flex justify-content-between align-items-center">
+  <div>
+    <nav aria-label="breadcrumb" class="mb-1">
+      <ol class="breadcrumb mb-0 small">
+        <li class="breadcrumb-item"><a href="{{ url_for('recovery_actions.index') }}">Recovery Actions</a></li>
+        <li class="breadcrumb-item active">{{ action.recoveryActionCode }}</li>
+      </ol>
+    </nav>
+    <h1 class="h4 mb-0 font-monospace">{{ action.recoveryActionCode }}</h1>
+    <div class="text-muted small">{{ action.title }}</div>
+  </div>
+  <a class="btn btn-outline-secondary btn-sm" href="{{ url_for('recovery_actions.index') }}">Back</a>
+</div>
+
+{% include '_flash_messages.html' %}
+
+<div class="row g-3 mb-4">
+  <div class="col-md-2"><div class="card border-0 shadow-sm"><div class="card-body"><div class="text-muted small">Type</div><div class="fw-semibold">{{ action.actionType }}</div></div></div></div>
+  <div class="col-md-2"><div class="card border-0 shadow-sm"><div class="card-body"><div class="text-muted small">Priority</div><div class="fw-semibold">{{ action.priority }}</div></div></div></div>
+  <div class="col-md-2"><div class="card border-0 shadow-sm"><div class="card-body"><div class="text-muted small">Status</div><div class="fw-semibold">{{ action.status }}</div></div></div></div>
+  <div class="col-md-3"><div class="card border-0 shadow-sm"><div class="card-body"><div class="text-muted small">Source Context</div><div class="fw-semibold">{{ action.sourceContext or '-' }}</div></div></div></div>
+  <div class="col-md-3"><div class="card border-0 shadow-sm"><div class="card-body"><div class="text-muted small">Source Risk</div><div class="fw-semibold">{{ action.sourceRiskLevel or '-' }}</div><div class="small text-muted">{{ action.sourceRiskReason or '-' }}</div></div></div></div>
+</div>
+
+<div class="row g-4 mb-4">
+  <div class="col-md-6">
+    <div class="card border-0 shadow-sm h-100">
+      <div class="card-header bg-white fw-semibold py-2">Context Links</div>
+      <div class="card-body small">
+        <dl class="row mb-0">
+          <dt class="col-sm-4 text-muted fw-normal">Trip</dt>
+          <dd class="col-sm-8">{% if action._trip %}<a class="font-monospace text-decoration-none" href="{{ url_for('dispatch.trip_detail', trip_id=action._trip._id) }}">{{ action._trip.tripCode }}</a>{% else %}-{% endif %}</dd>
+          <dt class="col-sm-4 text-muted fw-normal">Facility</dt>
+          <dd class="col-sm-8">{% if action._facility %}<a class="font-monospace text-decoration-none" href="{{ url_for('network.facility_detail', facility_id=action._facility._id) }}">{{ action._facility.facilityCode }}</a>{% else %}-{% endif %}</dd>
+          <dt class="col-sm-4 text-muted fw-normal">Lane</dt>
+          <dd class="col-sm-8">{% if action._lane %}<a class="font-monospace text-decoration-none" href="{{ url_for('network.lane_detail', lane_id=action._lane._id) }}">{{ action._lane.laneCode }}</a>{% else %}-{% endif %}</dd>
+          <dt class="col-sm-4 text-muted fw-normal">Exception</dt>
+          <dd class="col-sm-8">{% if action._exceptionCase %}<a class="font-monospace text-decoration-none" href="{{ url_for('exceptions.case_detail', case_id=action._exceptionCase._id) }}">{{ action._exceptionCase.caseCode }}</a>{% else %}-{% endif %}</dd>
+          <dt class="col-sm-4 text-muted fw-normal">Trip Plan</dt>
+          <dd class="col-sm-8">{% if action._tripPlan %}<span class="font-monospace">{{ action._tripPlan.tripPlanCode }}</span>{% else %}-{% endif %}</dd>
+        </dl>
+      </div>
+    </div>
+  </div>
+
+  <div class="col-md-6">
+    <div class="card border-0 shadow-sm h-100">
+      <div class="card-header bg-white fw-semibold py-2">Lifecycle Transition</div>
+      <div class="card-body small">
+        {% if allowed_statuses %}
+        <form method="POST" action="{{ url_for('recovery_actions.update_status', action_id=action._id) }}" class="row g-2 align-items-end">
+          <div class="col-md-5">
+            <label class="form-label mb-1">Target Status</label>
+            <select class="form-select form-select-sm" name="targetStatus" required>
+              {% for status in allowed_statuses %}
+              <option value="{{ status }}">{{ status }}</option>
+              {% endfor %}
+            </select>
+          </div>
+          <div class="col-md-5">
+            <label class="form-label mb-1">Note</label>
+            <input class="form-control form-control-sm" name="note" maxlength="240" placeholder="Optional transition note">
+          </div>
+          <div class="col-md-2 d-grid">
+            <button class="btn btn-sm btn-primary" type="submit">Apply</button>
+          </div>
+        </form>
+        {% else %}
+        <div class="alert alert-secondary py-2 mb-0">No further lifecycle transitions are available.</div>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="card border-0 shadow-sm mb-4">
+  <div class="card-header bg-white fw-semibold py-2">Execute Intervention</div>
+  <div class="card-body">
+    <form method="POST" action="{{ url_for('recovery_actions.execute', action_id=action._id) }}" class="row g-2 align-items-end small">
+      <div class="col-md-4">
+        <label class="form-label mb-1">Vehicle Override</label>
+        <select class="form-select form-select-sm" name="targetVehicleId">
+          <option value="">Use configured target</option>
+          {% for vehicle in reservable_vehicles %}
+          <option value="{{ vehicle._id }}">{{ vehicle.vehicleCode }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="col-md-4">
+        <label class="form-label mb-1">Gate Override</label>
+        <select class="form-select form-select-sm" name="targetGateId">
+          <option value="">Use configured target</option>
+          {% for gate in gates %}
+          <option value="{{ gate._id }}">{{ gate.gateCode }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="col-md-3">
+        <label class="form-label mb-1">Execution Notes</label>
+        <input class="form-control form-control-sm" name="executionNotes" maxlength="280" placeholder="Optional operator note">
+      </div>
+      <div class="col-md-1 d-grid">
+        <button class="btn btn-sm btn-success" type="submit">Run</button>
+      </div>
+    </form>
+
+    {% if action.executionArtifacts %}
+    <div class="mt-3 p-2 border rounded bg-light small">
+      <div class="fw-semibold mb-1">Last Execution Artifacts</div>
+      <pre class="mb-0" style="white-space: pre-wrap;">{{ action.executionArtifacts }}</pre>
+    </div>
+    {% endif %}
+  </div>
+</div>
+
+<div class="row g-4 mb-4">
+  <div class="col-lg-7">
+    <div class="card border-0 shadow-sm h-100">
+      <div class="card-header bg-white fw-semibold py-2">Outcome Evaluation</div>
+      <div class="card-body small">
+        <div class="row g-2 mb-3">
+          <div class="col-md-4"><span class="text-muted">Outcome Status:</span> <span class="badge {% if action._outcomeStatus in ['RESOLVED', 'STABILIZED'] %}bg-success{% elif action._outcomeStatus == 'FAILED' %}bg-danger{% elif action._outcomeStatus in ['PARTIALLY_RESOLVED', 'REOPENED'] %}bg-warning text-dark{% else %}bg-secondary{% endif %}">{{ action._outcomeStatus }}</span></div>
+          <div class="col-md-4"><span class="text-muted">Quality:</span> <span class="badge bg-light text-dark border">{{ action._outcomeQuality }}</span></div>
+          <div class="col-md-4"><span class="text-muted">Follow-up:</span> <span class="badge {% if action._followUpNeeded %}bg-warning text-dark{% else %}bg-secondary{% endif %}">{{ 'YES' if action._followUpNeeded else 'NO' }}</span></div>
+          <div class="col-md-6"><span class="text-muted">Response Time:</span> {{ action._responseMinutes if action._responseMinutes is not none else '-' }} minutes</div>
+          <div class="col-md-6"><span class="text-muted">Resolution Time:</span> {{ action._resolutionMinutes if action._resolutionMinutes is not none else '-' }} minutes</div>
+        </div>
+
+        <form method="POST" action="{{ url_for('recovery_actions.update_outcome', action_id=action._id) }}" class="row g-2 align-items-end">
+          <div class="col-md-3">
+            <label class="form-label mb-1">Outcome Status</label>
+            <select class="form-select form-select-sm" name="outcomeStatus">
+              <option value="AUTO">AUTO</option>
+              {% for status in outcome_statuses %}
+              <option value="{{ status }}" {% if action._outcomeStatus == status %}selected{% endif %}>{{ status }}</option>
+              {% endfor %}
+            </select>
+          </div>
+          <div class="col-md-3">
+            <label class="form-label mb-1">Outcome Quality</label>
+            <select class="form-select form-select-sm" name="outcomeQuality">
+              <option value="AUTO">AUTO</option>
+              {% for quality in outcome_qualities %}
+              <option value="{{ quality }}" {% if action._outcomeQuality == quality %}selected{% endif %}>{{ quality }}</option>
+              {% endfor %}
+            </select>
+          </div>
+          <div class="col-md-3">
+            <label class="form-label mb-1">Follow-up Reason</label>
+            <input class="form-control form-control-sm" name="followUpReason" maxlength="240" value="{{ action._outcome.followUpReason if action._outcome else '' }}" placeholder="Optional reason">
+          </div>
+          <div class="col-md-3">
+            <label class="form-label mb-1">Outcome Summary</label>
+            <input class="form-control form-control-sm" name="outcomeSummary" maxlength="280" value="{{ action._outcome.outcomeSummary if action._outcome and action._outcome.outcomeSummary else (action._outcome.evaluationNotes if action._outcome else '') }}" placeholder="Short operational summary">
+          </div>
+          <div class="col-md-3">
+            <label class="form-label mb-1">Observed Benefits</label>
+            <input class="form-control form-control-sm" name="observedBenefits" maxlength="280" value="{{ action._outcome.observedBenefits if action._outcome else '' }}" placeholder="What improved after recovery">
+          </div>
+          <div class="col-md-3">
+            <label class="form-label mb-1">Observed Issues</label>
+            <input class="form-control form-control-sm" name="observedIssues" maxlength="280" value="{{ action._outcome.observedIssues if action._outcome else '' }}" placeholder="Residual issues or gaps">
+          </div>
+          <div class="col-md-3">
+            <label class="form-label mb-1">Evaluation Notes</label>
+            <input class="form-control form-control-sm" name="evaluationNotes" maxlength="280" value="{{ action._outcome.evaluationNotes if action._outcome else '' }}" placeholder="Optional operator notes">
+          </div>
+          <div class="col-md-3">
+            <div class="form-check mt-2">
+              <input class="form-check-input" type="checkbox" value="1" id="followUpNeeded" name="followUpNeeded" {% if action._followUpNeeded %}checked{% endif %}>
+              <label class="form-check-label" for="followUpNeeded">Follow-up needed</label>
+            </div>
+          </div>
+          <div class="col-md-3 d-grid">
+            <button class="btn btn-sm btn-primary" type="submit">Save Outcome</button>
+          </div>
+        </form>
+
+        {% if action.status in ['COMPLETED', 'REJECTED', 'CANCELLED'] and action._followUpNeeded %}
+        <hr>
+        <form method="POST" action="{{ url_for('recovery_actions.reopen_follow_up', action_id=action._id) }}" class="row g-2 align-items-end">
+          <div class="col-md-9">
+            <label class="form-label mb-1">Reopen Reason</label>
+            <input class="form-control form-control-sm" name="reason" maxlength="240" placeholder="Why this action must be reopened for follow-up">
+          </div>
+          <div class="col-md-3 d-grid">
+            <button class="btn btn-sm btn-outline-warning" type="submit">Reopen Follow-up</button>
+          </div>
+        </form>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+
+  <div class="col-lg-5">
+    <div class="card border-0 shadow-sm h-100">
+      <div class="card-header bg-white fw-semibold py-2">Effectiveness Signals</div>
+      <div class="card-body small">
+        <div class="mb-2 text-muted">Global effectiveness: <span class="fw-semibold text-dark">{{ effectiveness.effectivenessRate }}%</span></div>
+        <div class="mb-2 text-muted">Avg response/resolution: <span class="fw-semibold text-dark">{{ effectiveness.avgResponseMinutes if effectiveness.avgResponseMinutes is not none else '-' }}m / {{ effectiveness.avgResolutionMinutes if effectiveness.avgResolutionMinutes is not none else '-' }}m</span></div>
+        <div class="mb-2 text-muted">Follow-up needed: <span class="fw-semibold text-dark">{{ effectiveness.followUpNeeded }}</span></div>
+        <div class="fw-semibold mt-3 mb-1">Recurring Patterns</div>
+        <ul class="small ps-3 mb-0">
+          {% for pattern in effectiveness.recurringPatterns %}
+          <li>{{ pattern.actionType }} / {{ pattern.sourceContext }} ({{ pattern.failed + pattern.followUp }} poor outcomes in {{ pattern.total }} actions)</li>
+          {% else %}
+          <li class="text-muted">No recurring poor-outcome pattern detected yet.</li>
+          {% endfor %}
+        </ul>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="card border-0 shadow-sm">
+  <div class="card-header bg-white fw-semibold py-2">Lifecycle History</div>
+  <div class="table-responsive">
+    <table class="table table-sm align-middle mb-0">
+      <thead class="table-light">
+        <tr>
+          <th>At</th>
+          <th>From</th>
+          <th>To</th>
+          <th>Note</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for row in action.history|reverse %}
+        <tr>
+          <td>{{ row.at.strftime('%Y-%m-%d %H:%M') if row.at else '-' }}</td>
+          <td>{{ row.from or '-' }}</td>
+          <td>{{ row.to or '-' }}</td>
+          <td>{{ row.note or '-' }}</td>
+        </tr>
+        {% else %}
+        <tr><td colspan="4" class="text-center text-muted">No lifecycle records.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

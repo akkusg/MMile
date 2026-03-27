@@ -31,12 +31,61 @@
 
 {% include '_flash_messages.html' %}
 
+<div class="card border-0 shadow-sm mb-3">
+  <div class="card-body py-2">
+    <form method="GET" action="{{ url_for('dispatch.trip_list') }}" class="row g-2 align-items-end small">
+      <div class="col-md-3">
+        <label class="form-label mb-1">Vehicle Commitment</label>
+        <select class="form-select form-select-sm" name="vehicleCommitment">
+          <option value="">All</option>
+          {% for val in vehicle_commitment_values %}
+          <option value="{{ val }}" {% if filters.vehicleCommitment == val %}selected{% endif %}>{{ val | replace('_', ' ') | title }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="col-md-3">
+        <label class="form-label mb-1">Ops Handoff</label>
+        <select class="form-select form-select-sm" name="opsHandoffStatus">
+          <option value="">All</option>
+          {% for val in ops_handoff_values %}
+          <option value="{{ val }}" {% if filters.opsHandoffStatus == val %}selected{% endif %}>{{ val | replace('_', ' ') | title }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="col-md-6 d-flex gap-2">
+        <button type="submit" class="btn btn-sm btn-outline-primary">Apply</button>
+        <a href="{{ url_for('dispatch.trip_list') }}" class="btn btn-sm btn-outline-secondary">Reset</a>
+      </div>
+    </form>
+  </div>
+</div>
+
+<div class="card border-0 shadow-sm mb-3">
+  <div class="card-body py-2">
+    <form method="POST" action="{{ url_for('dispatch.trips_bulk_vehicle_actions') }}" id="tripBulkVehicleForm" class="row g-2 align-items-end small">
+      <input type="hidden" name="next" value="{{ url_for('dispatch.trip_list') }}">
+      <div class="col-md-4">
+        <label class="form-label mb-1">Bulk Vehicle Action</label>
+        <select class="form-select form-select-sm" name="action" required>
+          <option value="">Select</option>
+          <option value="reserve_suggested">Reserve Suggested Vehicles</option>
+          <option value="confirm_reservations">Confirm Reservations</option>
+        </select>
+      </div>
+      <div class="col-md-8">
+        <button type="submit" class="btn btn-sm btn-primary">Apply to Selected Trips</button>
+      </div>
+    </form>
+  </div>
+</div>
+
 {% if trips %}
 <div class="card border-0 shadow-sm">
   <div class="table-responsive">
     <table class="table table-hover align-middle mb-0">
       <thead class="table-light">
         <tr>
+          <th><input type="checkbox" id="selectAllTrips"></th>
           <th>Trip Code</th>
           <th>Origin</th>
           <th>Destination</th>
@@ -44,6 +93,8 @@
           <th>Arrival</th>
           <th>Status</th>
           <th>Live</th>
+          <th>Vehicle Commitment</th>
+          <th>Ops Handoff</th>
           <th>Trip Plan</th>
           <th class="text-end">Actions</th>
         </tr>
@@ -51,6 +102,7 @@
       <tbody>
         {% for trip in trips %}
         <tr>
+          <td><input type="checkbox" name="tripIds" value="{{ trip._id }}" class="trip-row-check" form="tripBulkVehicleForm"></td>
           <td class="font-monospace fw-semibold">{{ trip.tripCode }}</td>
           <td>{% if trip._originFacility %}<span class="font-monospace">{{ trip._originFacility.facilityCode }}</span>{% else %}—{% endif %}</td>
           <td>{% if trip._destinationFacility %}<span class="font-monospace">{{ trip._destinationFacility.facilityCode }}</span>{% else %}—{% endif %}</td>
@@ -62,6 +114,33 @@
           </td>
           <td>
             <span class="badge bg-info-subtle text-info-emphasis">{{ trip.liveExecutionStatus | replace('_', ' ') | title }}</span>
+          </td>
+          <td>
+            {% set cs = trip._vehicleCommitmentState or 'NO_VEHICLE' %}
+            {% if cs == 'CONFIRMED' %}
+              <span class="badge bg-success">CONFIRMED</span>
+            {% elif cs == 'RESERVED' %}
+              <span class="badge bg-primary">RESERVED</span>
+            {% elif cs == 'SUGGESTED' %}
+              <span class="badge bg-info-subtle text-info-emphasis">SUGGESTED</span>
+            {% elif cs == 'CONFLICT' %}
+              <span class="badge bg-danger">CONFLICT</span>
+            {% else %}
+              <span class="badge bg-secondary">NO_VEHICLE</span>
+            {% endif %}
+            {% if trip.reservedVehicleCode %}
+              <div class="small font-monospace text-muted mt-1">{{ trip.reservedVehicleCode }}</div>
+            {% endif %}
+          </td>
+          <td>
+            {% set hs = trip.opsHandoffStatus or 'NOT_READY' %}
+            {% if hs == 'HANDED_OVER' %}
+              <span class="badge bg-success">HANDED_OVER</span>
+            {% elif hs == 'READY_FOR_OPS' %}
+              <span class="badge bg-primary">READY_FOR_OPS</span>
+            {% else %}
+              <span class="badge bg-secondary">NOT_READY</span>
+            {% endif %}
           </td>
           <td>
             {% if trip._tripPlan %}
@@ -89,5 +168,16 @@
   </div>
 </div>
 {% endif %}
+
+<script>
+(function () {
+  const selectAll = document.getElementById('selectAllTrips');
+  if (!selectAll) return;
+  const checks = Array.from(document.querySelectorAll('.trip-row-check'));
+  selectAll.addEventListener('change', function () {
+    checks.forEach(function (el) { el.checked = selectAll.checked; });
+  });
+})();
+</script>
 
 {% endblock %}
